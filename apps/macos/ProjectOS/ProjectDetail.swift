@@ -413,14 +413,24 @@ struct ProjectDetail: View {
             Text("No repositories linked.").foregroundStyle(.secondary)
         }
         ForEach(detail.repositories) { repo in
-            HStack {
+            let linked = detail.releases.filter { $0.repository_id == repo.id }
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     WebLink(title: repo.label, url: webURL(repo.url))
                     Text([repo.is_primary ? "Primary" : nil, repo.visibility.rawValue, repo.default_branch]
                         .compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                    if !linked.isEmpty {
+                        Text("Unlink these releases before removing this repository.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        ForEach(linked) { release in
+                            Button("Edit " + ChangeConfirmation.label(for: release), systemImage: "pencil") {
+                                model.edit(Draft(release))
+                            }.buttonStyle(.link)
+                        }
+                    }
                 }
                 Spacer()
-                itemActions(repo)
+                itemActions(repo, canRemove: linked.isEmpty)
             }
         }
     }
@@ -467,6 +477,11 @@ struct ProjectDetail: View {
             Text([release.channel, release.format, release.version, release.visibility.rawValue].compactMap { $0 }
                 .joined(separator: " · "))
                 .foregroundStyle(.secondary).font(.callout)
+            if let repo = detail.repositories.first(where: { $0.id == release.repository_id }) {
+                Text((release.url == nil ? "Uses link to " : "Linked to ") + repo.label + " · " + repo.visibility
+                    .rawValue)
+                    .foregroundStyle(.secondary).font(.callout)
+            }
             if let date = release.planned_date {
                 fact("Planned Date", Day.label(date))
             }
@@ -476,13 +491,14 @@ struct ProjectDetail: View {
         }
     }
 
-    private func itemActions<T: Editable>(_ item: T) -> some View {
+    private func itemActions<T: Editable>(_ item: T, canRemove: Bool = true) -> some View {
         Menu {
             Button("Edit…", systemImage: "pencil") { model.edit(Draft(item)) }
             Button("Remove…", systemImage: "trash", role: .destructive) { model.confirmRemoval(item) }
+                .disabled(!canRemove)
         } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(T.kindOfRecord.label + " Actions")
+            .accessibilityLabel(T.kindOfRecord.label + " Actions · " + ChangeConfirmation.label(for: item))
     }
 
     private func sectionHeader(_ label: String, action: String, perform: @escaping () -> Void) -> some View {

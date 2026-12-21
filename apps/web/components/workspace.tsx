@@ -421,10 +421,11 @@ function Shell({
         notify(write.p_delete ? "Removed" : "Saved");
         await refresh();
       } catch (e) {
-        if (e instanceof DataError && e.code === "PT409") await refresh();
+        const review = e instanceof DataError && (e.code === "PT409" || e.code === "23503");
+        if (review) await refresh();
         setAlert({
           message: explain(e),
-          retry: e instanceof DataError && e.code === "PT409" ? undefined : run,
+          retry: review ? undefined : run,
         });
       } finally {
         setBusy(false);

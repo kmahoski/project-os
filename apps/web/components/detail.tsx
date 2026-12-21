@@ -221,6 +221,7 @@ function ReleaseView({
   actions?: ReactNode;
   highlighted?: boolean;
 }) {
+  const repository = detail.repositories.find((repo) => repo.id === item.repository_id);
   return (
     <article
       className={"entry release-entry" + (highlighted ? " highlighted" : "")}
@@ -238,6 +239,12 @@ function ReleaseView({
         </div>
         {actions}
       </header>
+      {repository && (
+        <small className="muted">
+          {item.url ? "Linked to " : "Uses link to "}
+          {repository.label} · {repository.visibility}
+        </small>
+      )}
       <div className="line wrap">
         <Status value={item.state} />
         <small>
@@ -430,23 +437,30 @@ export function ProjectView(props: Props) {
     const name = { notes: "Note", links: "Link", repositories: "Repository", releases: "Release" }[kind];
     const label =
       "label" in item
-        ? "format" in item && item.format
-          ? `${item.label} · ${item.format}`
+        ? "format" in item
+          ? [item.label, item.format, item.version].filter(Boolean).join(" · ")
           : item.label
         : item.title || dateLabel(item.note_date);
+    const description = "entry-" + kind + "-" + item.id;
+    const linked = kind === "repositories" && releases.some((r) => r.repository_id === item.id);
     return (
       <div className="line tight">
+        <span id={description} hidden>
+          {name} · {label}
+        </span>
         <IconButton
           {...opensDialog}
           title="Edit"
+          aria-describedby={description}
           icon={Pencil}
           onClick={() => edit(startDraft(kind, { detail, item }))}
         />
         <IconButton
           {...opensDialog}
           title="Remove"
+          aria-describedby={description}
           icon={Trash2}
-          disabled={busy}
+          disabled={busy || linked}
           onClick={() =>
             change(mutation(kind, item.id, p.id, item.revision, {}, true), {
               title: "Remove " + name + "?",
@@ -704,21 +718,41 @@ export function ProjectView(props: Props) {
             </Block>
             <Block title="Repositories" action={add("repositories", "Add Repository")}>
               {!repositories.length && <p>Keep source links separate from releases.</p>}
-              {repositories.map((r) => (
-                <article key={r.id} className="entry">
-                  <header>
-                    <div>
-                      <External url={r.url}>{r.label}</External>
-                      <small>
-                        {[r.is_primary ? "Primary" : "", r.visibility, r.default_branch]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
-                    </div>
-                    {childActions("repositories", r)}
-                  </header>
-                </article>
-              ))}
+              {repositories.map((r) => {
+                const linked = releases.filter((release) => release.repository_id === r.id);
+                return (
+                  <article key={r.id} className="entry">
+                    <header>
+                      <div>
+                        <External url={r.url}>{r.label}</External>
+                        <small>
+                          {[r.is_primary ? "Primary" : "", r.visibility, r.default_branch]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      </div>
+                      {childActions("repositories", r)}
+                    </header>
+                    {linked.length > 0 && (
+                      <div className="linked-releases">
+                        <small>Unlink these releases before removing this repository.</small>
+                        {linked.map((release) => (
+                          <button
+                            key={release.id}
+                            {...opensDialog}
+                            className="quiet"
+                            onClick={() => edit(startDraft("releases", { detail, item: release }))}
+                          >
+                            <Pencil />
+                            Edit{" "}
+                            {[release.label, release.format, release.version].filter(Boolean).join(" · ")}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </Block>
           </>
         )}

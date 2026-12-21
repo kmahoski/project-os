@@ -210,6 +210,20 @@
 .entry.release-entry.highlighted:focus {
   outline: none;
 }
+.linked-releases {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  margin-top: 8px;
+  color: var(--muted);
+}
+.linked-releases .quiet {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-inline: 0;
+}
 .entry + .entry {
   border-top: 1px solid var(--line);
   padding-top: 16px;

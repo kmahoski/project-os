@@ -108,7 +108,8 @@ struct Service: ProjectAPI {
     }
 
     func isConflict(_ error: Error) -> Bool {
-        (error as? PostgrestError)?.code == "PT409"
+        guard let code = (error as? PostgrestError)?.code else { return false }
+        return code == "PT409" || code == "23503"
     }
 
     func describe(_ error: Error) -> String {

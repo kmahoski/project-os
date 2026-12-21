@@ -1,3 +1,4 @@
+import { check } from "./axe";
 import { test, expect, type Page } from "@playwright/test";
 import {
   button,
@@ -86,6 +87,13 @@ test("private research, public companion, independent releases and a three-forma
   );
   await expect(row).toContainText("1 live · 1 public");
   await expect(row).toContainText("In Progress");
+  await tab(page, "Links & Repos");
+  const companion = view.locator("article").filter({ hasText: "Companion" });
+  await expect(button(companion, "Remove")).toBeDisabled();
+  await expect(button(companion, "Edit")).toHaveAccessibleDescription("Repository · Companion");
+  await button(companion, "Edit Sample Notebook · Public notebook").click();
+  await expect(field(modal(page), "Label")).toHaveValue("Sample Notebook");
+  await button(modal(page), "Cancel").click();
   await tab(page, "Resume");
   await expect(view.getByRole("link", { name: "Private Source" })).toHaveAttribute(
     "href",
@@ -145,5 +153,38 @@ test("private research, public companion, independent releases and a three-forma
   await expect(page.getByText("No Matching Releases")).toBeVisible();
   await button(page, "Clear").click();
   await expect(page.locator(".queue-row")).toHaveCount(4);
+  // Choose a repository that is removed in a second tab before this draft is saved.
+  await navigate(page, "Projects");
+  await row.click();
+  const peer = await page.context().newPage();
+  await peer.goto(page.url());
+  await tab(peer, "Links & Repos");
+  await tab(page, "Releases");
+  await button(view, "Add Release").click();
+  const form = modal(page);
+  await field(form, "Label").fill("Project site");
+  await field(form, "Channel").fill("Web");
+  await form.getByRole("combobox", { name: "Visibility" }).selectOption("Public");
+  const linked = form.getByRole("combobox", { name: "Linked Repository" });
+  await linked.selectOption({ label: "Private Source · Private" });
+  await expect(form).toContainText("Repository access won’t change");
+  await field(form, "Release URL").fill("https://example.org/site");
+  await expect(form).not.toContainText("Repository access won’t change");
+  await field(form, "Release URL").fill("");
+  const source = detail(peer).locator("article").filter({ hasText: "Private Source" });
+  await button(source, "Remove").click();
+  await button(modal(peer), "Remove Repository").click();
+  await expect(source).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(linked.locator("option:checked")).toHaveText("Repository unavailable");
+  await expect(button(form, "Save")).toBeDisabled();
+  await snap(page, "unavailable-repository");
+  await check(page, "Unavailable repository");
+  await button(form, "Unlink Repository").click();
+  await expect(linked).toHaveValue("");
+  await expect(field(form, "Label")).toHaveValue("Project site");
+  await save(page);
+  await expect(view.locator("article").filter({ hasText: "Project site" })).toContainText("Web");
+  await peer.close();
   expect(external.length).toBe(0);
 });

@@ -38,6 +38,12 @@ struct Editor: View {
         draft.kind == .prompts
     }
 
+    private var cannotSubmit: Bool {
+        model.saving || checking || conflict != nil || missing != nil || awaitingReview != nil ||
+            draft.needsRepositoryChoice(in: remote) ||
+            (draft.changed.isEmpty && draft.expected > 0 && !isPrompt)
+    }
+
     private var saveTitle: String {
         if model.saving {
             return "Saving…"
@@ -134,8 +140,7 @@ struct Editor: View {
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button(saveTitle) { Task { await submit() } }.keyboardShortcut(.defaultAction)
-                    .disabled(checking || conflict != nil || missing != nil || awaitingReview != nil ||
-                        (draft.changed.isEmpty && draft.expected > 0 && !isPrompt))
+                    .disabled(cannotSubmit)
                     .accessibilityIdentifier("SaveRecord")
             }.padding(16).disabled(model.saving)
         }
@@ -235,17 +240,36 @@ struct Editor: View {
                 datePicker("actual_date", "Actual Date", optional: true)
             }
             Section {
+                let repository = draft.linkedRepository(in: remote)
+                let id = draft.values["repository_id"]?.text ?? ""
                 Picker("Linked Repository", selection: field("repository_id")) {
+                    if !id.isEmpty && repository == nil {
+                        Text(draft.pending?.requestID == draft.request ? "Previous selection" :
+                            checking ? "Checking repository…" : "Repository unavailable")
+                            .tag(id).disabled(true)
+                    }
                     Text("None").tag("")
                     ForEach(remote?.repositories ?? []) { repo in
                         Text(repo.label + " · " + repo.visibility.rawValue).tag(repo.id.uuidString)
                     }
                 }
+                if draft.needsRepositoryChoice(in: remote) && !checking {
+                    Text("Choose another repository or remove this link to save your draft.")
+                    Button("Unlink Repository") { draft.values["repository_id"] = .null }
+                } else if let repository, repository.visibility != .public,
+                          draft.values["visibility"]?.text == "Public",
+                          (draft.values["url"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                          .isEmpty
+                {
+                    Text(
+                        "This public release uses a repository marked \(repository.visibility.rawValue). Add a public release URL for readers. Repository access won’t change."
+                    )
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 TextField(
                     "Release URL",
                     text: field("url"),
-                    prompt: Text(field("repository_id").wrappedValue
-                        .isEmpty ? "Optional" : "Uses linked repository URL")
+                    prompt: Text(repository == nil ? "Optional" : "Uses linked repository URL")
                 )
             } footer: { Text("Records release information only. Nothing is published or deployed.") }
         case .filters: EmptyView()
@@ -404,6 +428,12 @@ struct Editor: View {
                 let updated = try await service.detail(id)
                 guard !Task.isCancelled else { return }
                 remote = updated
+                if draft.needsRepositoryChoice(in: updated) && updated != nil && problem != nil {
+                    if model.failure == problem {
+                        model.failure = nil
+                    }
+                    problem = nil
+                }
             }
             if isPrompt, let info = remote?.prompts.first, info.version != draft.expected {
                 if info.id == draft.id, let submitted = draft.pending {
@@ -460,7 +490,7 @@ struct Editor: View {
     }
 
     private func submit() async {
-        guard !model.saving, !checking, conflict == nil, missing == nil, awaitingReview == nil else { return }
+        guard !cannotSubmit else { return }
         problem = draft.validate()
         guard problem == nil else { return }
         let change = draft.message()

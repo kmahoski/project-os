@@ -87,6 +87,25 @@ enum Fixture {
         XCTAssertTrue(QueueFilters(visibility: "Public").apply(to: [release]).isEmpty)
     }
 
+    func testUnavailableReleaseLinkRequiresExplicitChoiceExceptForIdempotentRetry() throws {
+        let detail: Detail = try Fixture.read("detail")
+        var draft = Draft(detail.releases[0])
+        XCTAssertTrue(draft.needsRepositoryChoice(in: nil))
+        XCTAssertFalse(draft.needsRepositoryChoice(in: detail))
+        XCTAssertEqual(draft.linkedRepository(in: detail)?.label, "Source")
+        let removed = Detail(project: detail.project, notes: [], prompts: [], links: [], repositories: [],
+                             releases: [])
+        draft.values["label"] = .text("Revised")
+        draft.pending = draft.message()
+        XCTAssertFalse(draft.needsRepositoryChoice(in: removed))
+        draft.values["version"] = .text("2.0")
+        XCTAssertTrue(draft.needsRepositoryChoice(in: removed))
+        draft.values["repository_id"] = .null
+        XCTAssertFalse(draft.needsRepositoryChoice(in: removed))
+        XCTAssertEqual(draft.changed["repository_id"], .null)
+        XCTAssertEqual(draft.changed["label"], .text("Revised"))
+    }
+
     func testInactiveFilterFieldsDoNotChangeASavedView() throws {
         let value = Data(#"{"query":"","deep":false,"archived":false,"favorite":true,"tags":[]}"#.utf8)
         let filter = try JSONDecoder().decode(FilterSet.self, from: value)

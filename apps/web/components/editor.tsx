@@ -78,6 +78,11 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   // A refresh can see a committed write whose HTTP response never arrived.
   // Only the identical request is safe to replay against its database receipt.
   const replay = !race && draft.pending?.request === draft.request;
+  const repositoryId = kind === "releases" ? String(values.repository_id ?? "") : "";
+  const repository = repositoryId
+    ? record?.repositories.find((repo) => repo.id === repositoryId)
+    : undefined;
+  const unresolvedRepository = !!repositoryId && !repository;
   const promptAlreadySaved = isPrompt && !!record?.prompts.some((p) => p.id === id);
   const stale =
     race ||
@@ -86,6 +91,8 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
       : (expected > 0 || actual !== undefined) &&
         (kind === "saved_filters" ? !!options : detail.isSuccess) &&
         actual !== expected);
+  const cannotSubmit =
+    busy || (!replay && (stale || unresolvedRepository)) || (!isPrompt && expected > 0 && !modified.length);
   const removed =
     stale && !replay && !detail.isFetching && !detail.isError && canRecover(draft, record, options);
   const checkReceipt =
@@ -132,7 +139,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || (stale && !replay) || (!isPrompt && expected > 0 && !modified.length)) return;
+    if (cannotSubmit) return;
     if (kind === "projects" && (!values.project_date || !String(values.name ?? "").trim())) {
       update({ ...draft, tab: "Overview" });
       setError(
@@ -178,6 +185,12 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
         setRace(e.code === "PT409");
         if (detailId) void detail.refetch();
         if (kind === "saved_filters") void cache.invalidateQueries({ queryKey: ["options"] });
+      } else if (e instanceof DataError && e.code === "23503" && repositoryId) {
+        void detail.refetch();
+        if (replay) update({ ...draft, pending: undefined });
+        setError("The linked repository is unavailable. Check your selection.");
+        setBusy(false);
+        return;
       } else if (!(e instanceof DataError) || !e.code) {
         update({ ...draft, pending: { request: draft.request, values: draft.values } });
         // Recheck creates too. If the user keeps editing after an interrupted
@@ -574,9 +587,22 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                     <label>
                       Linked Repository
                       <select
-                        value={str("repository_id")}
+                        value={repositoryId}
+                        aria-invalid={unresolvedRepository && !replay && detail.isSuccess}
+                        aria-describedby="release-link-hint"
                         onChange={(e) => set("repository_id", e.target.value || null)}
                       >
+                        {unresolvedRepository && (
+                          <option value={repositoryId} disabled>
+                            {replay
+                              ? "Previous selection"
+                              : detail.isPending
+                                ? "Checking repository…"
+                                : detail.isError
+                                  ? "Couldn’t check repository"
+                                  : "Repository unavailable"}
+                          </option>
+                        )}
                         <option value="">None</option>
                         {record?.repositories.map((r) => (
                           <option key={r.id} value={r.id}>
@@ -588,9 +614,28 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                   </div>
                   {text("url", "Release URL", {
                     type: "url",
-                    placeholder: values.repository_id ? "Uses the linked repository URL" : "Optional",
+                    placeholder: repository ? "Uses the linked repository URL" : "Optional",
                   })}
-                  <p className="hint">This records a release. Nothing will be published or deployed.</p>
+                  <div id="release-link-hint">
+                    {unresolvedRepository && !replay && detail.isSuccess ? (
+                      <Notice>
+                        This repository is no longer available. Choose another or{" "}
+                        <button className="quiet" type="button" onClick={() => set("repository_id", null)}>
+                          Unlink Repository
+                        </button>
+                      </Notice>
+                    ) : repository &&
+                      repository.visibility !== "Public" &&
+                      values.visibility === "Public" &&
+                      !String(values.url ?? "").trim() ? (
+                      <p className="hint" role="status">
+                        This public release uses a repository marked {repository.visibility}. Add a public
+                        release URL for readers. Repository access won’t change.
+                      </p>
+                    ) : (
+                      <p className="hint">This records a release. Nothing will be published or deployed.</p>
+                    )}
+                  </div>
                 </>
               )}
               {kind === "saved_filters" && (
@@ -601,7 +646,9 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
               )}
             </fieldset>
           </div>
-          {error && !stale && <Notice>{error} Your draft is still here.</Notice>}
+          {error && !stale && !(unresolvedRepository && detail.isSuccess) && (
+            <Notice>{error} Your draft is still here.</Notice>
+          )}
           <footer>
             {unsaved && (
               <button type="button" className="ghost mr-auto" disabled={busy} onClick={() => close(true)}>
@@ -615,7 +662,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
               className="primary"
               title="Save with ⌘ Enter or Ctrl Enter"
               aria-keyshortcuts="Meta+Enter Control+Enter"
-              disabled={busy || (stale && !replay) || (!isPrompt && expected > 0 && !modified.length)}
+              disabled={cannotSubmit}
             >
               <Busy busy={busy}>
                 <Save />
