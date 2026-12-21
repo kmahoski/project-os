@@ -27,7 +27,9 @@ The Testing configuration builds Project OS Tests in `build/DerivedData/Build/Pr
 | Development browser | `pnpm test:e2e` starts or reuses the loopback dev server on 3000. Use this only with this workspace's dev server. |
 | Production browser | After `pnpm build` run `PROJECT_OS_E2E_PRODUCTION=1 pnpm test:e2e`. Playwright starts and stops `next start` on port 3001 with the local Supabase configuration. |
 
-The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 20 states including sign-in, populated workspaces, the phone handoff and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
+The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 23 states including sign-in, populated workspaces, the filtered phone queue, a missing repository, note selection and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
+
+The browser suite covers an interrupted update followed by peer edits, explicit prompt review, archiving the only record on the last page, refresh failures and an unavailable repository in another tab. The shared Swift and browser fixtures exercise redacted URLs, email addresses and exact text. The Mac tests check independent refresh failures and Unicode edits.
 
 ## Additional Browser Engines
 
