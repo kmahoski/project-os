@@ -80,6 +80,27 @@ test("daily workspace · resume, jump across the library and edit the right rele
     await fit(page);
     if (width === 390) await snap(page, "publishing-phone");
   }
+  await page.setViewportSize({ width: 320, height: 780 });
+  const releaseSearch = field(page, "Search Releases");
+  const schedule = field(page, "Filter Release State or Schedule");
+  await releaseSearch.fill("Small paperback");
+  await schedule.selectOption("Upcoming");
+  await field(page, "Filter Channel").selectOption("Amazon KDP");
+  await expect(page.locator(".queue-row")).toHaveCount(1);
+  await fit(page);
+  await snap(page, "publishing-filtered-small");
+  await check(page, "Filtered mobile releases");
+  await releaseSearch.press("Enter");
+  await expect(detail(page).locator(".highlighted")).toContainText("Paperback");
+  expect(page.url()).not.toMatch(/Small|paperback|Amazon|Upcoming/i);
+  await page.goBack();
+  await expect(releaseSearch).toHaveValue("Small paperback");
+  await expect(schedule).toHaveValue("Upcoming");
+  await schedule.selectOption("Live");
+  await expect(page.getByText("No Matching Releases")).toBeVisible();
+  await button(page, "Clear").click();
+  await expect(page.locator(".queue-row")).toHaveCount(6);
+  await page.setViewportSize({ width: 1440, height: 820 });
   const hardcover = page.locator(".queue-row").filter({ hasText: "Hardcover" });
   await hardcover.locator(".release-open").click();
   await expect(detail(page).locator(".highlighted")).toContainText("Hardcover");

@@ -40,8 +40,10 @@ struct HomeView: View {
                             if upcoming.isEmpty {
                                 hint("Add a planned or ready release from a project’s Releases section.")
                             }
-                            ForEach(upcoming.prefix(5)) { item in
-                                ReleaseRow(item: item, scheduled: true)
+                            TimelineView(.everyMinute) { context in
+                                ForEach(upcoming.prefix(5)) { item in
+                                    ReleaseRow(item: item, scheduled: true, today: Day.string(context.date))
+                                }
                             }
                         }
                         .frame(width: wide ? min(365, proxy.size.width * 0.35) : nil, alignment: .topLeading)

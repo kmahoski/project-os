@@ -303,6 +303,45 @@ struct QueueItem: Decodable, Identifiable, Sendable {
     }
 }
 
+struct QueueFilters: Equatable, Sendable {
+    static let schedules = ["Upcoming", "Due Today", "Overdue", "Unscheduled"]
+    var query = ""
+    var channel = ""
+    var visibility = ""
+    var state = ""
+
+    func apply(to items: [QueueItem], day: String = Day.string()) -> [QueueItem] {
+        let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
+        let channel = self.channel.lowercased()
+        return items.filter { item in
+            let r = item.release
+            guard channel.isEmpty || r.channel.lowercased() == channel,
+                  visibility.isEmpty || r.visibility.rawValue == visibility,
+                  matches(r, day: day) else { return false }
+            if terms.isEmpty {
+                return true
+            }
+            let text = [item.projectName, r.label, r.channel, r.format, r.version, r.state.rawValue,
+                        r.visibility.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
+            return terms.allSatisfy { text.contains($0) }
+        }
+    }
+
+    private func matches(_ r: Release, day: String) -> Bool {
+        if state.isEmpty || state == r.state.rawValue {
+            return true
+        }
+        guard r.isUpcoming else { return false }
+        switch state {
+        case "Upcoming": return true
+        case "Due Today": return r.planned_date == day
+        case "Overdue": return r.planned_date.map { $0 < day } ?? false
+        case "Unscheduled": return r.planned_date == nil
+        default: return false
+        }
+    }
+}
+
 enum Entity: String, Codable, Sendable {
     case projects, notes, prompts = "prompt_versions", links, repositories, releases, filters = "saved_filters"
 }

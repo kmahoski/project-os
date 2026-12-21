@@ -4,6 +4,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   containsCredential,
+  emptyQueueFilters,
+  filterQueue,
   publication,
   dateLabel,
   eventDay,
@@ -43,6 +45,34 @@ test("reads the shared schema without date or prompt conversion", () => {
   assert.equal(today(new Date(2024, 1, 29, 23, 45)), "2024-02-29");
   assert.equal(eventLabel(record.project.created_at, Date.parse(record.project.updated_at)), "34m ago");
   assert.equal(prompt.body, "  Прва верзија — Café\n\n```ts\nconst π = 3.14159;\n```\n");
+});
+test("release search combines metadata, filters and local days without indexing links", () => {
+  const item = {
+    ...record.releases[0],
+    project_name: record.project.name,
+    resolved_url: "https://example.org/hidden",
+  };
+  const filters = {
+    query: "ATLAS  1.2 review preview",
+    channel: "github",
+    visibility: "Private",
+    state: "Ready",
+  };
+  const day = "2024-03-10";
+  const count = (state: string, date = day, release = item) =>
+    filterQueue([release], { ...filters, state }, date).length;
+  assert.equal(count("Ready"), 1);
+  assert.equal(count("Due Today"), 1);
+  assert.equal(count("Overdue"), 0);
+  assert.equal(count("Overdue", "2024-03-11"), 1);
+  for (const state of ["Live", "Retired"] as const) {
+    assert.equal(count("Overdue", "2024-03-11", { ...item, state }), 0);
+  }
+  const undated = { ...item, state: "Planned" as const, planned_date: null };
+  assert.equal(count("Unscheduled", day, undated), 1);
+  assert.equal(count("Overdue", day, undated), 0);
+  assert.deepEqual(filterQueue([item], { ...emptyQueueFilters, query: "hidden" }), []);
+  assert.deepEqual(filterQueue([item], { ...emptyQueueFilters, visibility: "Public" }), []);
 });
 test("handoff is explicit, editable text, independent of exact prompt copy", () => {
   const result = handoff(record, privateDefaults, prompt.body);

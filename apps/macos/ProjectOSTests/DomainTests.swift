@@ -31,8 +31,7 @@ enum Fixture {
         XCTAssertTrue(home.others.isEmpty && home.starred.isEmpty)
         let model = Workspace(api: nil)
         model.navigate(.queue)
-        model.queueChannel = "GitHub"
-        model.queueVisibility = "Private"
+        model.queueFilters = QueueFilters(query: "1.2", channel: "GitHub", visibility: "Private")
         model.select(project.id, release: detail.releases[0].id)
         XCTAssertEqual(model.tab, .releases)
         XCTAssertEqual(model.selectedRelease, detail.releases[0].id)
@@ -40,11 +39,52 @@ enum Fixture {
         model.select(nil)
         XCTAssertFalse(model.expandedProject)
         XCTAssertNil(model.selectedRelease)
-        XCTAssertEqual(model.queueChannel, "GitHub")
+        model.search()
+        XCTAssertEqual(model.destination, .queue)
+        XCTAssertEqual(model.focusSearch, 1)
+        XCTAssertEqual(model.queueFilters.channel, "GitHub")
+        model.navigate(.queue)
+        XCTAssertEqual(model.queueFilters, QueueFilters())
         model.showingJump = true
         model.jump(to: project)
         XCTAssertEqual(model.destination, .projects)
         XCTAssertEqual(model.tab, .resume)
+    }
+
+    func testQueueSearchCombinesMetadataAndLocalCalendarDays() throws {
+        let detail: Detail = try Fixture.read("detail")
+        let data = try JSONEncoder().encode(detail.releases[0])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["project_name"] = detail.project.name
+        json["resolved_url"] = "https://example.org/hidden"
+        func item() throws -> QueueItem {
+            try JSONDecoder().decode(QueueItem.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        let release = try item()
+        let day = "2024-03-10"
+        var filters = QueueFilters(
+            query: "ATLAS  1.2 review preview",
+            channel: "github",
+            visibility: "Private",
+            state: "Ready"
+        )
+        XCTAssertEqual(filters.apply(to: [release]).count, 1)
+        filters.state = "Due Today"
+        XCTAssertEqual(filters.apply(to: [release], day: day).count, 1)
+        filters.state = "Overdue"
+        XCTAssertTrue(filters.apply(to: [release], day: day).isEmpty)
+        XCTAssertEqual(filters.apply(to: [release], day: "2024-03-11").count, 1)
+        for state in ["Live", "Retired"] {
+            json["state"] = state
+            XCTAssertTrue(try filters.apply(to: [item()], day: "2024-03-11").isEmpty)
+        }
+        json["state"] = "Planned"
+        json["planned_date"] = nil
+        XCTAssertTrue(try filters.apply(to: [item()]).isEmpty)
+        filters.state = "Unscheduled"
+        XCTAssertEqual(try filters.apply(to: [item()]).count, 1)
+        XCTAssertTrue(QueueFilters(query: "hidden").apply(to: [release]).isEmpty)
+        XCTAssertTrue(QueueFilters(visibility: "Public").apply(to: [release]).isEmpty)
     }
 
     func testInactiveFilterFieldsDoNotChangeASavedView() throws {

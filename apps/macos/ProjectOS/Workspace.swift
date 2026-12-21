@@ -66,8 +66,11 @@ struct PromptPreview: Identifiable {
     var selectedRelease: UUID?
     var expandedProject = false
     var showingJump = false
-    var queueChannel = ""
-    var queueVisibility = ""
+    var queueFilters = QueueFilters()
+    var searchLabel: String {
+        destination == .queue ? "Find Releases" : "Find Projects"
+    }
+
     var savedViewID: UUID?
     var savedView: SavedFilter? {
         guard let view = options.saved_filters.first(where: { $0.id == savedViewID }),
@@ -258,8 +261,9 @@ struct PromptPreview: Identifiable {
         expandedProject = false
         showingJump = false
         savedViewID = nil
-        queueVisibility = ""
-        queueChannel = ""
+        queueFilters = QueueFilters()
+        order = .activity
+        descending = true
         refreshing = false
         tab = .resume
         filters = FilterSet()
@@ -292,6 +296,9 @@ struct PromptPreview: Identifiable {
 
     func navigate(_ page: Destination, saved: FilterSet = FilterSet(), viewID: UUID? = nil) {
         destination = page
+        if page == .queue {
+            queueFilters = QueueFilters()
+        }
         savedViewID = viewID
         filters = saved
         filters[flag: "archived"] = page == .archive
@@ -317,7 +324,7 @@ struct PromptPreview: Identifiable {
     }
 
     func search() {
-        if !isLibrary {
+        if !isLibrary && destination != .queue {
             navigate(.projects)
         }
         select(nil)

@@ -26,10 +26,12 @@ import {
   type Detail,
   type Filters,
   type QueueItem,
+  type QueueFilters,
   type Route,
   type Section,
   type Write,
   mutation,
+  emptyQueueFilters,
   pages,
   parseRoute,
   pathFor,
@@ -170,6 +172,7 @@ function Shell({
       string,
       {
         filters: Filters;
+        queueFilters: QueueFilters;
         offset: number;
         savedId?: string;
         sort: Sort;
@@ -190,6 +193,7 @@ function Shell({
   const [confirmation, setConfirmation] = useState<Confirmation & { run: () => void }>();
   const [toast, setToast] = useState("");
   const [filters, setFilters] = useState<Filters>({});
+  const [queueFilters, setQueueFilters] = useState(emptyQueueFilters);
   const [sort, setSort] = useState<Sort>("activity");
   const [desc, setDesc] = useState(true);
   const [offset, setOffset] = useState(0);
@@ -207,9 +211,9 @@ function Shell({
       history.replaceState({ ...history.state, projectOSVisit: key }, "");
     }
     const cache = visits.current;
-    cache.set(key, { filters, offset, savedId, sort, desc });
+    cache.set(key, { filters, queueFilters, offset, savedId, sort, desc });
     if (cache.size > 64) cache.delete(cache.keys().next().value!);
-  }, [route, filters, offset, savedId, sort, desc]);
+  }, [route, filters, queueFilters, offset, savedId, sort, desc]);
 
   // Wait for React to remove inert from the list before restoring keyboard focus.
   useLayoutEffect(() => {
@@ -269,6 +273,7 @@ function Shell({
       if (parsed) {
         const visit = visits.current.get(history.state?.projectOSVisit);
         setFilters(visit?.filters ?? {});
+        setQueueFilters(visit?.queueFilters ?? emptyQueueFilters);
         setOffset(visit?.offset ?? 0);
         setSavedId(visit?.savedId);
         setSort(visit?.sort ?? "activity");
@@ -353,6 +358,7 @@ function Shell({
     setDrawer(false);
   }
   function navigate(section: Section) {
+    if (section === "queue") setQueueFilters(emptyQueueFilters);
     setSavedId(undefined);
     setOffset(0);
     setFilters({});
@@ -626,7 +632,12 @@ function Shell({
                 hasEnded={hasEnded}
               />
             ) : section === "queue" ? (
-              <Publishing {...selection} />
+              <Publishing
+                {...selection}
+                filters={queueFilters}
+                change={setQueueFilters}
+                openProjects={() => navigate("projects")}
+              />
             ) : (
               <Library
                 {...selection}

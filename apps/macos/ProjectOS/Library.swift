@@ -432,65 +432,132 @@ private struct FiltersPopover: View {
 private struct PublishingQueue: View {
     @Environment(Workspace.self) private var model
 
-    private var items: [QueueItem] {
-        model.queue
-            .filter {
-                (model.queueChannel.isEmpty || $0.release.channel.lowercased() == model.queueChannel
-                    .lowercased()) &&
-                    (model.queueVisibility.isEmpty || $0.release.visibility.rawValue == model.queueVisibility)
-            }
-    }
+    @FocusState private var searching: Bool
 
     private var channels: [String] {
-        uniqueLabels([model.queueChannel] + model.queue.map(\.release.channel))
+        uniqueLabels([model.queueFilters.channel] + model.queue.map(\.release.channel))
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     var body: some View {
+        TimelineView(.everyMinute) { context in
+            let day = Day.string(context.date)
+            let items = model.queueFilters.apply(to: model.queue, day: day)
+            VStack(spacing: 0) {
+                controls(items)
+                Divider()
+                results(items, day: day)
+            }
+        }
+        .onChange(of: model.focusSearch, initial: true) { _, value in
+            if value > 0 {
+                searching = true
+                model.focusSearch = 0
+            }
+        }
+    }
+
+    private func controls(_ items: [QueueItem]) -> some View {
         @Bindable var model = model
-        VStack(spacing: 0) {
-            HStack {
-                Picker("Channel", selection: $model.queueChannel) {
-                    Text("All Channels").tag("")
-                    ForEach(channels, id: \.self) { Text($0).tag($0) }
-                }
-                Picker("Visibility", selection: $model.queueVisibility) {
-                    Text("Any Visibility").tag("")
-                    ForEach(Visibility.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
-                }
-                if !model.queueChannel.isEmpty || !model.queueVisibility.isEmpty {
-                    Button("Clear") {
-                        model.queueChannel = ""
-                        model.queueVisibility = ""
-                    }
-                }
-            }.labelsHidden().padding(14)
-            Divider()
-            if model.refreshing && model.queue.isEmpty {
-                ProgressView("Loading Releases…").frame(
-                    maxWidth: .infinity,
-                    maxHeight: .infinity
-                )
-            } else if items.isEmpty {
-                ContentUnavailableView("No Releases", systemImage: "paperplane",
-                                       description: Text("Add releases inside a project or change the filters."))
-            } else {
-                List {
-                    ForEach(ReleaseState.allCases, id: \.self) { state in
-                        let group = items.filter { $0.release.state == state }
-                        if !group.isEmpty {
-                            Section {
-                                ForEach(group) { ReleaseRow(item: $0).listRowSeparator(.hidden) }
-                            } header: {
-                                HStack {
-                                    StatusLabel(value: state.rawValue)
-                                    Text(String(group.count)).foregroundStyle(.secondary).monospacedDigit()
-                                }.padding(.vertical, 4)
+        return VStack(spacing: 9) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search Releases", text: $model.queueFilters.query)
+                        .textFieldStyle(.plain).focused($searching)
+                        .help("Find a release by project, title, format, version, channel, state or visibility")
+                        .onSubmit {
+                            if let item = items.first {
+                                model.select(item.release.project_id, release: item.id)
                             }
                         }
-                    }
-                }.listStyle(.inset)
+                }
+                .padding(7)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                Text(items.count == 1 ? "1 release" : "\(items.count) releases")
+                    .foregroundStyle(.secondary).font(.callout).monospacedDigit().fixedSize()
+                if model.queueFilters != QueueFilters() {
+                    Button("Clear") { model.queueFilters = QueueFilters() }
+                        .help("Clear release search and filters")
+                }
             }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    schedule
+                    channel
+                    visibility
+                }.frame(minWidth: 382)
+                VStack(spacing: 8) {
+                    schedule
+                    HStack {
+                        channel
+                        visibility
+                    }
+                }
+            }.labelsHidden()
+        }.padding(12)
+    }
+
+    private var schedule: some View {
+        @Bindable var model = model
+        return Picker("Release State or Schedule", selection: $model.queueFilters.state) {
+            Text("All Releases").tag("")
+            Divider()
+            ForEach(QueueFilters.schedules, id: \.self) { Text($0).tag($0) }
+            Divider()
+            ForEach(ReleaseState.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+        }
+    }
+
+    private var channel: some View {
+        @Bindable var model = model
+        return Picker("Channel", selection: $model.queueFilters.channel) {
+            Text("All Channels").tag("")
+            ForEach(channels, id: \.self) { Text($0).tag($0) }
+        }.help(model.queueFilters.channel.isEmpty ? "All Channels" : model.queueFilters.channel)
+    }
+
+    private var visibility: some View {
+        @Bindable var model = model
+        return Picker("Visibility", selection: $model.queueFilters.visibility) {
+            Text("Any Visibility").tag("")
+            ForEach(Visibility.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+        }
+    }
+
+    @ViewBuilder private func results(_ items: [QueueItem], day: String) -> some View {
+        if model.refreshing && model.queue.isEmpty {
+            ProgressView("Loading Releases…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.refreshFailure != nil && model.queue.isEmpty {
+            ContentUnavailableView("Queue Unavailable", systemImage: "wifi.exclamationmark",
+                                   description: Text("Refresh to load your releases."))
+        } else if model.queue.isEmpty {
+            ContentUnavailableView {
+                Label("No Releases Yet", systemImage: "paperplane")
+            } description: {
+                Text("Add a release from a project’s Releases section.")
+            } actions: {
+                Button("Open Projects") { model.navigate(.projects) }
+            }
+        } else if items.isEmpty {
+            ContentUnavailableView("No Matching Releases", systemImage: "magnifyingglass",
+                                   description: Text("Try a different search or clear the filters."))
+        } else {
+            List {
+                ForEach(ReleaseState.allCases, id: \.self) { state in
+                    let group = items.filter { $0.release.state == state }
+                    if !group.isEmpty {
+                        Section {
+                            ForEach(group) { ReleaseRow(item: $0, today: day).listRowSeparator(.hidden) }
+                        } header: {
+                            HStack {
+                                StatusLabel(value: state.rawValue)
+                                Text(String(group.count)).foregroundStyle(.secondary).monospacedDigit()
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                }
+            }.listStyle(.inset)
         }
     }
 }
@@ -500,6 +567,15 @@ struct ReleaseRow: View {
     @State private var hovering = false
     let item: QueueItem
     var scheduled = false
+    var today = Day.string()
+    private var overdue: Bool {
+        release.isUpcoming && (release.planned_date.map { $0 < today } ?? false)
+    }
+
+    private var title: String {
+        [release.label, release.format, release.version].compactMap { $0 }.joined(separator: "\u{00A0}· ")
+    }
+
     private var release: Release {
         item.release
     }
@@ -515,11 +591,10 @@ struct ReleaseRow: View {
             } label: {
                 HStack(spacing: 11) {
                     if scheduled {
-                        CalendarMark(day: release.displayDate)
+                        CalendarMark(day: release.displayDate, today: today)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text([release.label, release.format].compactMap { $0 }.joined(separator: " · "))
-                            .fontWeight(.semibold).lineLimit(1)
+                        Text(title).fontWeight(.semibold).lineLimit(2)
                         Text(item.projectName).foregroundStyle(.secondary).font(.callout).lineLimit(1)
                         HStack(spacing: 8) {
                             if scheduled {
@@ -528,22 +603,27 @@ struct ReleaseRow: View {
                             Text(scheduled ? release.channel : release.channel + " · " + release.visibility
                                 .rawValue)
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            if release.isUpcoming, let date = release.planned_date, date < Day.string() {
-                                Text("Overdue").font(.caption).foregroundStyle(.orange)
+                            if scheduled && overdue {
+                                overdueLabel
                             }
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     if scheduled {
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text(Day.label(release.displayDate)).foregroundStyle(.secondary)
-                            .font(.callout).monospacedDigit().lineLimit(1)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(Day.label(release.displayDate)).foregroundStyle(.secondary)
+                                .font(.callout).monospacedDigit().fixedSize()
+                            if overdue {
+                                overdueLabel
+                            }
+                        }
                     }
                 }.padding(.vertical, 11).padding(.horizontal, 8).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityIdentifier("Release-" + item.id.uuidString)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .help([item.projectName, release.label, release.channel, Day.label(release.displayDate)]
+                .help([item.projectName, title, release.channel, Day.label(release.displayDate)]
                     .joined(separator: " · "))
             if !scheduled {
                 Button("Edit Release…", systemImage: "pencil") { edit() }
@@ -564,9 +644,13 @@ struct ReleaseRow: View {
         }
     }
 
+    private var overdueLabel: some View {
+        Label("Overdue", systemImage: "exclamationmark.circle.fill").font(.caption.weight(.medium))
+            .foregroundStyle(.primary, .orange).fixedSize()
+    }
+
     private var editLabel: String {
-        "Edit Release · " + [release.label, release.format, item.projectName]
-            .compactMap { $0 }.joined(separator: " · ")
+        "Edit Release · " + title + " · " + item.projectName
     }
 
     private func edit() {
@@ -578,6 +662,7 @@ struct ReleaseRow: View {
 
 private struct CalendarMark: View {
     let day: String?
+    let today: String
 
     var body: some View {
         VStack(spacing: 1) {
@@ -592,7 +677,7 @@ private struct CalendarMark: View {
                 Image(systemName: "calendar").foregroundStyle(.secondary)
             }
         }.padding(.vertical, 4).frame(width: 43).frame(minHeight: 43)
-            .background(day == Day.string() ? Color.indigo.opacity(0.11) : Color.clear,
+            .background(day == today ? Color.indigo.opacity(0.11) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(.separator))
             .accessibilityElement(children: .ignore)

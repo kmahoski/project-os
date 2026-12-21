@@ -32,7 +32,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { eventLabel, safeURL, unique } from "@/lib/domain";
+import { eventLabel, safeURL, today, unique } from "@/lib/domain";
 
 // One minute clock for every mounted activity label, including a long project list.
 const subscribers = new Set<() => void>();
@@ -49,6 +49,9 @@ function subscribe(listener: () => void) {
   };
 }
 const minute = () => Math.floor(Date.now() / 60_000);
+export function useLocalDay() {
+  return useSyncExternalStore(subscribe, today, () => "");
+}
 export function Activity({ timestamp }: { timestamp: string }) {
   useSyncExternalStore(subscribe, minute, () => 0);
   return (

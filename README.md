@@ -26,7 +26,7 @@ Project OS is a self-hosted workspace for software, research and publishing. Ope
 1. Press **⌘K** or **Ctrl+K** on the web and find a project by name. On Mac, press **⌘K**. Search the library for tools or technologies such as C++, Next.js or Xcode. Include notes and prompts only when needed.
 2. **Resume Project** brings together the next action and the context for it. On Mac, link a folder once to reveal it in Finder or open it in VS Code. Folder links stay on that Mac.
 3. Use **Copy Prompt** for the exact stored text, including whitespace. **Copy Handoff** opens editable Markdown with private links, notes and prompt text excluded by default. No AI account or API key is required.
-4. Update a release in **Publishing Queue**. A live public notebook can sit alongside a private research repository. Kindle, paperback and hardcover editions can each have a different release date. The queue never publishes anything.
+4. Find a release by project, title, format or version in **Publishing Queue**. Combine a state or schedule filter with channel and visibility. Press Return in the search field to open the first match. A live public notebook can sit alongside a private research repository. Kindle, paperback and hardcover editions can each have a different release date. The queue never publishes anything.
 
 ## Quick Start
 

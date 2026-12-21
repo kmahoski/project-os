@@ -63,8 +63,8 @@ struct MainWindow: View {
                         Label(message, systemImage: "checkmark.circle").labelStyle(.titleAndIcon)
                             .font(.callout).foregroundStyle(.secondary)
                     }
-                    Button("Find Projects", systemImage: "magnifyingglass") { model.search() }
-                        .help("Find Projects  ⌘F")
+                    Button(model.searchLabel, systemImage: "magnifyingglass") { model.search() }
+                        .help(model.searchLabel + "  ⌘F")
                     Button("Refresh", systemImage: "arrow.clockwise") {
                         Task { await model.refresh(manual: true) }
                     }

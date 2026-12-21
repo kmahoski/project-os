@@ -49,7 +49,7 @@ struct WorkspaceCommands: Commands {
                 model.showingJump = true
             }
             .keyboardShortcut("k").disabled(workspaceUnavailable)
-            Button("Find Projects", systemImage: "magnifyingglass") { model.search() }
+            Button(model.searchLabel, systemImage: "magnifyingglass") { model.search() }
                 .keyboardShortcut("f").disabled(workspaceUnavailable)
         }
         CommandMenu("Project") {

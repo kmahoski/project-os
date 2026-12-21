@@ -159,6 +159,41 @@ export type Detail = {
   releases: Release[];
 };
 export type QueueItem = Release & { project_name: string; resolved_url: string | null };
+export const scheduleFilters = ["Upcoming", "Due Today", "Overdue", "Unscheduled"] as const;
+export type QueueFilters = { query: string; channel: string; visibility: string; state: string };
+export const emptyQueueFilters: QueueFilters = { query: "", channel: "", visibility: "", state: "" };
+
+export function filterQueue(items: QueueItem[], filters: QueueFilters, day = today()) {
+  const channel = filters.channel.toLowerCase();
+  const words = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((r) => {
+    if (channel && r.channel.toLowerCase() !== channel) return false;
+    if (filters.visibility && r.visibility !== filters.visibility) return false;
+    if (filters.state && filters.state !== r.state) {
+      if (!isUpcoming(r)) return false;
+      switch (filters.state) {
+        case "Upcoming":
+          break;
+        case "Due Today":
+          if (r.planned_date !== day) return false;
+          break;
+        case "Overdue":
+          if (!r.planned_date || r.planned_date >= day) return false;
+          break;
+        case "Unscheduled":
+          if (r.planned_date) return false;
+          break;
+        default:
+          return false;
+      }
+    }
+    if (!words.length) return true;
+    const text = [r.project_name, r.label, r.channel, r.format, r.version, r.state, r.visibility]
+      .join(" ")
+      .toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
 export type Kind = keyof Database["public"]["Views"];
 export type Write = Database["public"]["Functions"]["write_record"]["Args"];
 export function mutation(
@@ -251,9 +286,10 @@ export function safeURL(value?: string | null): string | undefined {
 export function releaseURL(item: Release, repos: Repository[]) {
   return safeURL(item.url ?? repos.find((r) => r.id === item.repository_id)?.url);
 }
+export const isUpcoming = (r: Release) => r.state === "Ready" || r.state === "Planned";
 export const upcoming = <T extends Release>(items: T[]) =>
   items
-    .filter((r) => r.state === "Ready" || r.state === "Planned")
+    .filter(isUpcoming)
     .sort(
       (a, b) =>
         Number(!a.planned_date) - Number(!b.planned_date) ||

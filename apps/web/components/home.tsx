@@ -16,12 +16,11 @@ import {
   dateLabel,
   homeProjects,
   plannedLabel,
-  today,
   upcoming,
   type QueueItem,
   type Summary,
 } from "@/lib/domain";
-import { Activity, Empty, KindIcon, Notice, Pending, Status, opensDialog } from "./ui";
+import { Activity, Empty, KindIcon, Notice, Pending, Status, opensDialog, useLocalDay } from "./ui";
 import { useQueue, type Selection } from "./library";
 
 type Props = Selection & {
@@ -30,6 +29,7 @@ type Props = Selection & {
 };
 
 function ContinueProject({ item, selected, select }: Selection & { item: Summary }) {
+  const day = useLocalDay();
   return (
     <button
       className="home-row continue-project"
@@ -61,7 +61,7 @@ function ContinueProject({ item, selected, select }: Selection & { item: Summary
         <span className="resume-link">
           Resume Project <ArrowRight />
         </span>
-        {item.target_date && <small>Target · {plannedLabel(item.target_date)}</small>}
+        {item.target_date && <small>Target · {plannedLabel(item.target_date, day)}</small>}
       </span>
     </button>
   );
@@ -91,7 +91,7 @@ function HomeRow({ item, selected, select }: Selection & { item: Summary }) {
 
 function ScheduledRelease({ item, selectedRelease, selectRelease }: Selection & { item: QueueItem }) {
   const date = item.planned_date;
-  const day = today();
+  const day = useLocalDay();
   const overdue = !!date && date < day;
   const [month, number] = dateLabel(date, false).split(" ");
   return (
@@ -102,7 +102,10 @@ function ScheduledRelease({ item, selectedRelease, selectRelease }: Selection & 
       data-release={item.id}
       onClick={() => selectRelease(item)}
     >
-      <span className={"calendar-tile" + (date === day ? " due" : "")} title={dateLabel(date)}>
+      <span
+        className={"calendar-tile" + (date === day ? " due" : overdue ? " late" : "")}
+        title={dateLabel(date)}
+      >
         {date ? (
           <>
             <span>{month}</span>
