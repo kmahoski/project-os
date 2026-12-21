@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Apply migration 006 before updating the clients. It adds an owner-only receipt check for interrupted saves. Merging now preserves subsequent edits, including a field changed back to its starting value.
+- Prompt revisions stay closed until requested, including when another window saves a new version. Merging a link type change clears an incompatible original conversation flag.
+
 ## 0.1.0 · 2026-12-21
 
 First public source release of Project OS.

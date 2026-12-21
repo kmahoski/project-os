@@ -90,6 +90,12 @@ struct Service: ProjectAPI {
         try await client.rpc("write_record", params: change).execute().value
     }
 
+    func writeConfirmed(_ change: Change) async throws -> Bool {
+        try await client.rpc("write_confirmed", params: [
+            "p_id": change.id, "p_request_id": change.requestID
+        ]).execute().value
+    }
+
     func watchSignOut(_ handler: @escaping @Sendable () async -> Void) async {
         for await (event, _) in client.auth.authStateChanges {
             if Task.isCancelled {

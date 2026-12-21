@@ -1,4 +1,4 @@
-import { canRecover, changed, startDraft, rebase, recoverDraft } from "../lib/edit";
+import { canRecover, changed, hasUnsavedWork, startDraft, rebase, recoverDraft } from "../lib/edit";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -202,6 +202,33 @@ test("an interrupted insert preserves only subsequent edits, including cleared f
   assert.equal(next.pending, undefined);
   assert.equal(next.values.body, server.body);
   assert.deepEqual(changed(next), [["title", null]]);
+});
+
+test("a receipt distinguishes an interrupted update from an unrelated revision", () => {
+  const draft = startDraft("projects", { item: record.project });
+  draft.pending = {
+    request: crypto.randomUUID(),
+    values: { ...draft.initial, name: "First save", next_action: "Submitted" },
+  };
+  assert.equal(hasUnsavedWork(draft), true);
+  draft.values.name = "First save";
+  const current = { ...draft.initial, name: "Later editor", next_action: "Submitted", tags: ["Other"] };
+  const merged = rebase(draft, current, draft.expected + 2, true, true);
+  assert.equal(merged.values.name, "Later editor");
+  assert.deepEqual(merged.values.tags, ["Other"]);
+  assert.deepEqual(changed(merged), [["next_action", draft.initial.next_action]]);
+  const unrelated = rebase(draft, current, draft.expected + 1, true, false);
+  assert.deepEqual(changed(unrelated), [["name", "First save"]]);
+  assert.equal(unrelated.pending, undefined);
+});
+
+test("merging a changed link type cannot leave a hidden original flag", () => {
+  const link = { ...record.links[0], original: false };
+  const draft = startDraft("links", { item: link, detail: record, values: { kind: "Design" } });
+  const current = { ...draft.initial, original: true };
+  const merged = rebase(draft, current, draft.expected + 1, true);
+  assert.equal(merged.values.kind, "Design");
+  assert.equal(merged.values.original, false);
 });
 
 test("server revisions keep independent fields on merge, reload discards deliberately", () => {

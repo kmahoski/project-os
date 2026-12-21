@@ -55,8 +55,8 @@ const functions = query(`
       join pg_type on oid=a.typ order by ord),
     'required',p.pronargs-p.pronargdefaults,'ret',t.typname) order by proname)
   from pg_proc p join pg_type t on t.oid=p.prorettype where p.pronamespace='public'::regnamespace
-    and p.proname in ('search_projects','write_record','project_detail','workspace_options','release_queue','export_workspace')`);
-if (columns?.length < 1 || functions?.length !== 6)
+    and p.proname in ('search_projects','write_record','write_confirmed','project_detail','workspace_options','release_queue','export_workspace')`);
+if (columns?.length < 1 || functions?.length !== 7)
   throw new Error("Apply Project OS migrations before generating");
 const models = {
   projects: "Project",

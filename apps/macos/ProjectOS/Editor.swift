@@ -5,6 +5,10 @@ struct Editor: View {
     @State var draft: Draft
     @State private var remote: Detail?
     @State private var conflict: ServerValue?
+    @State private var awaitingReview: PromptInfo?
+    @State private var reviewID: UUID?
+    @State private var retryCheck = 0
+    @State private var checkFailed = false
     @State private var problem: String?
     @State private var missing: WorkspaceOptions?
     @State private var checking = false
@@ -16,6 +20,14 @@ struct Editor: View {
     private struct ServerValue {
         let revision: Int
         let fields: Fields
+        var updateConfirmed = false
+    }
+
+    private struct Check: Equatable {
+        let refresh: Int
+        let resumed: Bool
+        let review: UUID?
+        let retry: Int
     }
 
     private var compact: Bool {
@@ -70,8 +82,24 @@ struct Editor: View {
                         model.edit(recovery)
                     }.disabled(checking || model.saving)
                 }
+            } else if let awaitingReview {
+                Banner(
+                    text: "A new prompt is available. Review it before merging your draft.",
+                    icon: "text.quote"
+                ) {
+                    Button("Review Version \(awaitingReview.version)") { reviewID = awaitingReview.id }
+                        .disabled(checking || model.saving)
+                }
             } else if let conflict {
                 conflictPanel(conflict)
+            }
+            if checkFailed {
+                Banner(
+                    text: "Couldn’t check for changes. Your draft is still here.",
+                    icon: "wifi.exclamationmark"
+                ) {
+                    Button("Retry") { retryCheck += 1 }.disabled(checking || model.saving)
+                }
             }
             if !model.online {
                 Banner(
@@ -106,8 +134,8 @@ struct Editor: View {
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button(saveTitle) { Task { await submit() } }.keyboardShortcut(.defaultAction)
-                    .disabled(checking || conflict != nil || missing != nil ||
-                        (!draft.unsaved && draft.expected > 0 && !isPrompt))
+                    .disabled(checking || conflict != nil || missing != nil || awaitingReview != nil ||
+                        (draft.changed.isEmpty && draft.expected > 0 && !isPrompt))
                     .accessibilityIdentifier("SaveRecord")
             }.padding(16).disabled(model.saving)
         }
@@ -116,7 +144,8 @@ struct Editor: View {
             height: compact ? nil : min(695, (NSScreen.main?.visibleFrame.height ?? 812) - 105)
         )
         .interactiveDismissDisabled(draft.unsaved || model.saving)
-        .task(id: [model.refreshID, draft.resumedEditing ? 1 : 0]) { await checkServer() }
+        .task(id: Check(refresh: model.refreshID, resumed: draft.resumedEditing,
+                        review: reviewID, retry: retryCheck)) { await checkServer() }
         .onAppear {
             if compact {
                 firstField = true
@@ -318,7 +347,9 @@ struct Editor: View {
     private func conflictPanel(_ server: ServerValue) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("A Newer Version Is Available").font(.headline)
-            Text("Review the current server values. Merging keeps your edited fields and updates the rest.")
+            Text(server.updateConfirmed
+                ? "Your last save succeeded. Merge keeps the edits you made since then."
+                : "Review the current server values. Merging keeps your edited fields and updates the rest.")
                 .font(.callout)
             ScrollView {
                 VStack(alignment: .leading, spacing: 5) {
@@ -333,34 +364,41 @@ struct Editor: View {
             HStack {
                 Button("Reload") { confirmReload = true }
                 Button("Merge Changes") { merge(keep: true) }
-            }
+            }.disabled(checking || checkFailed || model.saving)
         }
         .padding(.horizontal, 20).padding(.vertical, 12).background(.orange.opacity(0.08))
     }
 
     private func merge(keep: Bool) {
-        guard let conflict else { return }
+        guard let conflict, !checking, !checkFailed else { return }
         let previous = draft
         let alreadySaved = isPrompt && remote?.prompts.contains(where: { $0.id == draft.id }) == true
         draft.rebase(on: conflict.fields, revision: conflict.revision, keepChanges: keep,
-                     promptAlreadySaved: alreadySaved)
+                     promptAlreadySaved: alreadySaved, updateConfirmed: conflict.updateConfirmed)
         if previous.id != draft.id {
             model.discard(previous)
             model.edit(draft)
         }
         self.conflict = nil
+        reviewID = nil
         problem = nil
         model.failure = nil
     }
 
     private func checkServer() async {
         guard let service = model.api else { return }
+        checkFailed = false
         if draft.pending?.requestID == draft.request {
+            checking = false
             problem = "The last save wasn’t confirmed. Retry to check it without duplicating your work."
             return
         }
         checking = true
-        defer { checking = false }
+        defer {
+            if !Task.isCancelled {
+                checking = false
+            }
+        }
         do {
             if let id = draft.projectID {
                 let updated = try await service.detail(id)
@@ -368,8 +406,20 @@ struct Editor: View {
                 remote = updated
             }
             if isPrompt, let info = remote?.prompts.first, info.version != draft.expected {
+                if info.id == draft.id, let submitted = draft.pending {
+                    awaitingReview = nil
+                    conflict = ServerValue(revision: info.version, fields: submitted.values)
+                    return
+                }
+                if conflict?.revision == info.version {
+                    return
+                }
+                conflict = nil
+                awaitingReview = info
+                guard reviewID == info.id else { return }
                 let prompt = try await service.prompt(info.id)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, remote?.prompts.first?.id == info.id else { return }
+                awaitingReview = nil
                 conflict = ServerValue(revision: prompt.version, fields: [
                     "body": .text(prompt.body), "summary": .optional(prompt.summary),
                     "tool": .optional(prompt.tool)
@@ -380,9 +430,15 @@ struct Editor: View {
                 missing = nil
                 if let server = draft.current(in: remote, options: options) {
                     if server.revision != draft.expected {
+                        var confirmed = false
+                        if draft.expected > 0, let pending = draft.pending {
+                            confirmed = try await service.writeConfirmed(pending)
+                            guard !Task.isCancelled else { return }
+                        }
                         conflict = ServerValue(
                             revision: server.revision,
-                            fields: server.fields
+                            fields: server.fields,
+                            updateConfirmed: confirmed
                         )
                     }
                 } else if draft.expected == 0 {
@@ -398,13 +454,13 @@ struct Editor: View {
             }
         } catch {
             if !Task.isCancelled {
-                problem = "Couldn’t check for changes. Your draft is still here."
+                checkFailed = true
             }
         }
     }
 
     private func submit() async {
-        guard !model.saving, !checking, conflict == nil, missing == nil else { return }
+        guard !model.saving, !checking, conflict == nil, missing == nil, awaitingReview == nil else { return }
         problem = draft.validate()
         guard problem == nil else { return }
         let change = draft.message()
@@ -416,7 +472,7 @@ struct Editor: View {
                 draft.pending = nil
             }
             problem = model.failure ?? "Couldn’t save. Retry when connected."
-            await checkServer()
+            retryCheck += 1
         }
     }
 

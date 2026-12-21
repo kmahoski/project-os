@@ -136,6 +136,43 @@ enum Fixture {
         XCTAssertEqual(draft.values["body"], latest["body"])
     }
 
+    func testConfirmedUpdatePreservesClearsAndLaterEdits() throws {
+        let detail: Detail = try Fixture.read("detail")
+        var draft = Draft(detail.project)
+        draft.values["next_action"] = .text("Submitted")
+        draft.values["name"] = .text("First save")
+        draft.pending = draft.message()
+        draft.values = draft.original
+        XCTAssertTrue(draft.unsaved)
+        draft.values["name"] = .text("First save")
+        var current = draft.original
+        current["next_action"] = .text("Submitted")
+        current["name"] = .text("Later editor")
+        current["tags"] = .list(["Other"])
+        var failed = draft
+        failed.rebase(on: current, revision: draft.expected + 1, keepChanges: true)
+        XCTAssertEqual(failed.changed, ["name": .text("First save")])
+        let value = try XCTUnwrap(draft.original["next_action"])
+        draft.rebase(on: current, revision: draft.expected + 2, keepChanges: true, updateConfirmed: true)
+        XCTAssertEqual(draft.values["name"], .text("Later editor"))
+        XCTAssertEqual(draft.values["tags"], .list(["Other"]))
+        XCTAssertEqual(draft.changed, ["next_action": value])
+        XCTAssertNil(draft.pending)
+    }
+
+    func testChangingLinkTypeCannotKeepAnOriginalFlagAfterMerge() throws {
+        let detail: Detail = try Fixture.read("detail")
+        var draft = Draft(try XCTUnwrap(detail.links.first))
+        draft.original["original"] = .bool(false)
+        draft.values = draft.original
+        draft.values["kind"] = .text("Design")
+        var current = draft.original
+        current["original"] = .bool(true)
+        draft.rebase(on: current, revision: draft.expected + 1, keepChanges: true)
+        XCTAssertEqual(draft.values["kind"], .text("Design"))
+        XCTAssertEqual(draft.values["original"], .bool(false))
+    }
+
     func testChildRecoveryRequiresDeletionAndNamesTheRightRecord() throws {
         let detail: Detail = try Fixture.read("detail")
         let note = try XCTUnwrap(detail.notes.first)

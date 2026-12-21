@@ -18,6 +18,7 @@ protocol ProjectAPI: Sendable {
     func detail(_ id: UUID) async throws -> Detail?
     func prompt(_ id: UUID) async throws -> PromptVersion
     func write(_ change: Change) async throws -> UUID
+    func writeConfirmed(_ change: Change) async throws -> Bool
     func describe(_ error: Error) -> String
     func isConflict(_ error: Error) -> Bool
 }

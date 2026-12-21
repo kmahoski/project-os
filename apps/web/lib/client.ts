@@ -1,5 +1,6 @@
 "use client";
 import { createBrowserClient } from "@supabase/ssr";
+import { useQuery } from "@tanstack/react-query";
 import { configuration } from "./config";
 import type { Database, Json, PromptVersion } from "./database";
 import type { Detail, Filters, Page, QueueItem, WorkspaceOptions, Write } from "./domain";
@@ -69,7 +70,22 @@ export const api = {
   async write(change: Write) {
     return result<string>(await browser().rpc("write_record", change));
   },
+  async writeConfirmed(request: string, id: string) {
+    return result<boolean>(await browser().rpc("write_confirmed", { p_request_id: request, p_id: id }));
+  },
   async exportAll(signal: AbortSignal) {
     return result<Json>(await browser().rpc("export_workspace", {}).abortSignal(signal));
   },
 };
+
+// Prompt versions are immutable. A workspace refresh must never fetch a
+// new body or replace a reviewed preview. Drop the query when it is hidden.
+export function usePrompt(id?: string) {
+  return useQuery({
+    queryKey: ["prompt", id],
+    queryFn: () => api.prompt(id!),
+    enabled: !!id,
+    gcTime: 0,
+    staleTime: "static",
+  });
+}

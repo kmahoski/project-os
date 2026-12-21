@@ -16,6 +16,7 @@ type Case =
   | "smoke"
   | "publications"
   | "conflict"
+  | "revisions"
   | "responsive"
   | "writing"
   | "sessions"

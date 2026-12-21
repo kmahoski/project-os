@@ -10,7 +10,8 @@ declare
   project uuid := 'aa000000-0000-4000-8000-000000000001';
   book uuid := 'aa000000-0000-4000-8000-000000000002';
   repo uuid := gen_random_uuid();
-  req uuid := gen_random_uuid();
+  req uuid := 'ab000000-0000-4000-8000-000000000001';
+  failed_req uuid := gen_random_uuid();
   note uuid := gen_random_uuid();
   release_id uuid := gen_random_uuid();
   payload jsonb := '{"name":"  Prototype  ","project_date":"2024-02-29"}';
@@ -18,7 +19,10 @@ declare
   result jsonb;
   bad jsonb;
 begin
+  assert not public.write_confirmed(req, project);
   perform public.write_record('projects',project,null,0,payload,req);
+  assert public.write_confirmed(req, project);
+  assert not public.write_confirmed(req, book);
   perform public.write_record('projects',project,null,0,payload,req);
   assert (select count(*)=1 from public.projects);
   assert (select name='Prototype' and status='Draft' and revision=1 and project_date='2024-02-29' from public.projects where id=project);
@@ -75,9 +79,11 @@ begin
     '{"status":"In Progress","stack":["C++","C#","Next.js","next.JS"," .NET "],"tags":["  AI  ","ai"],"ai_tools":["Claude Code","Codex CLI"],"ides":["Xcode"],"favorite":true}',gen_random_uuid());
   assert (select revision=2 and stack=array['C++','C#','Next.js','.NET'] and tags=array['AI'] from public.projects where id=project);
   begin
-    perform public.write_record('projects',project,null,1,'{"name":"overwrite"}',gen_random_uuid());
+    perform public.write_record('projects',project,null,1,'{"name":"overwrite"}',failed_req);
     raise exception 'stale update';
   exception when sqlstate 'PT409' then null; end;
+  assert not public.write_confirmed(failed_req, project);
+  assert public.write_confirmed(req, project);
   select last_activity_at into initial_activity from public.projects where id=project;
   perform public.project_detail(project);
   perform public.write_record('projects',project,null,2,'{"name":"  Prototype ","tags":["AI","ai"]}',gen_random_uuid());
@@ -183,6 +189,7 @@ begin
     assert not has_table_privilege('anon','public.'||tbl,'SELECT,INSERT,UPDATE,DELETE');
   end loop;
   assert public.project_detail(project) is null;
+  assert not public.write_confirmed('ab000000-0000-4000-8000-000000000001', project);
   assert public.search_projects('{"deep":true}')->>'total'='0';
   assert public.release_queue()='[]';
   assert public.workspace_options()->'choices'='{}';
@@ -234,7 +241,7 @@ set local role anon;
 do $$
 begin
   assert not exists(select from pg_proc p where p.pronamespace='public'::regnamespace and
-    p.proname in ('write_record','export_workspace','workspace_options','release_queue','project_detail','search_projects')
+    p.proname in ('write_record','write_confirmed','export_workspace','workspace_options','release_queue','project_detail','search_projects')
     and has_function_privilege('anon',p.oid,'execute'));
 end
 $$;

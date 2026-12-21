@@ -49,6 +49,10 @@ try {
   await request(config, "/auth/v1/signup", { data: {} }, null, { expect: [400, 403, 422] });
   const make = write("projects", { name: "  Fixture  ", project_date: "2028-02-29" });
   const project = await a.call("write_record", make);
+  const receipt = { p_request_id: make.p_request_id, p_id: project };
+  assert.equal(await a.call("write_confirmed", receipt), true);
+  assert.equal(await a.call("write_confirmed", { ...receipt, p_id: randomUUID() }), false);
+  assert.equal(await b.call("write_confirmed", receipt), false);
   await a.call(
     "write_record",
     write("notes", { body: "sk-" + "x".repeat(24) }, { parent: project }),
@@ -132,6 +136,7 @@ try {
     release_queue: {},
     export_workspace: {},
     write_record: make,
+    write_confirmed: receipt,
   }))
     await anon(fn, args, [401, 403]);
   assert.equal(await b.call("project_detail", { p_id: project }), null);

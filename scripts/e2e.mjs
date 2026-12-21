@@ -29,6 +29,7 @@ try {
     "smoke",
     "publications",
     "conflict",
+    "revisions",
     "interrupt",
     "responsive",
     "writing",

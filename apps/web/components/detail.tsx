@@ -2,7 +2,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import dynamic from "next/dynamic";
-import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -45,7 +44,7 @@ import {
   upcoming,
 } from "@/lib/domain";
 import { type Draft, startDraft } from "@/lib/edit";
-import { api } from "@/lib/client";
+import { api, usePrompt } from "@/lib/client";
 import {
   type Confirmation,
   ConfirmDialog,
@@ -269,12 +268,7 @@ function PromptView({
   actions: DetailActions;
 }) {
   const [open, setOpen] = useState(false);
-  const prompt = useQuery({
-    queryKey: ["prompt", meta.id],
-    queryFn: () => api.prompt(meta.id),
-    enabled: open,
-    gcTime: 0,
-  });
+  const prompt = usePrompt(open ? meta.id : undefined);
   const latest = detail.prompts[0]?.id === meta.id;
   return (
     <article className="entry">
@@ -605,7 +599,7 @@ export function ProjectView(props: Props) {
               action={latest ? go("Prompts") : add("prompt_versions", "New Version")}
             >
               {latest ? (
-                <PromptView meta={latest} detail={detail} actions={props} compact />
+                <PromptView key={latest.id} meta={latest} detail={detail} actions={props} compact />
               ) : (
                 <p>No prompt saved yet.</p>
               )}
@@ -778,12 +772,7 @@ export function HandoffModal({
   }, [edited]);
   const [copyFailed, setCopyFailed] = useState(false);
   const latest = detail.prompts[0];
-  const { data, isFetching, isError, refetch } = useQuery({
-    queryKey: ["prompt", latest?.id],
-    queryFn: () => api.prompt(latest!.id),
-    enabled: scope.prompt && !!latest,
-    gcTime: 0,
-  });
+  const { data, isFetching, isError, refetch } = usePrompt(scope.prompt ? latest?.id : undefined);
   const preview = custom ?? handoff(detail, scope, data?.body);
   const lock = scope.prompt && (isFetching || isError || !data);
   function change(action: "close" | keyof Scope, approved = false) {

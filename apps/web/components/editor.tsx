@@ -24,13 +24,14 @@ import {
   canRecover,
   changed,
   editable,
+  hasUnsavedWork,
   rebase,
   recoverDraft,
   type Draft,
   type Fields,
   type Editable,
 } from "@/lib/edit";
-import { api, explain, DataError } from "@/lib/client";
+import { api, explain, DataError, usePrompt } from "@/lib/client";
 import { Busy, Choice, ConfirmDialog, Modal, Notice, TokenInput } from "./ui";
 
 const Markdown = dynamic(() => import("./markdown"), { loading: () => <p>Opening preview…</p> });
@@ -53,7 +54,9 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   const [preview, setPreview] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const [race, setRace] = useState(false);
+  const [reviewVersion, setReviewVersion] = useState<string>();
   const modified = changed(draft);
+  const unsaved = hasUnsavedWork(draft);
   const isPrompt = kind === "prompt_versions";
   const detailId = parent ?? (kind === "projects" && (!capture || draft.pending) ? id : undefined);
   const detail = useQuery({
@@ -85,16 +88,26 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
         actual !== expected);
   const removed =
     stale && !replay && !detail.isFetching && !detail.isError && canRecover(draft, record, options);
-  const prompt = useQuery({
-    queryKey: ["prompt", latest?.id],
-    queryFn: () => api.prompt(latest!.id),
-    enabled: isPrompt && stale && !!latest && actual !== expected && !replay,
+  const checkReceipt =
+    !isPrompt && !!draft.pending && !replay && expected > 0 && actual !== undefined && actual !== expected;
+  const receipt = useQuery({
+    queryKey: ["write-confirmed", draft.pending?.request, id],
+    enabled: checkReceipt,
+    queryFn: () => api.writeConfirmed(draft.pending!.request, id),
     gcTime: 0,
+    staleTime: "static",
   });
+  const checking = checkReceipt && receipt.data === undefined;
+  const knownPrompt = isPrompt && latest?.id === id ? draft.pending?.values : undefined;
+  const review = !!latest && reviewVersion === latest.id;
+  const prompt = usePrompt(
+    isPrompt && stale && review && actual !== expected && !replay ? latest.id : undefined,
+  );
   const current: Fields | undefined = isPrompt
-    ? prompt.data
-      ? { body: prompt.data.body, summary: prompt.data.summary, tool: prompt.data.tool }
-      : undefined
+    ? (knownPrompt ??
+      (review && prompt.data
+        ? { body: prompt.data.body, summary: prompt.data.summary, tool: prompt.data.tool }
+        : undefined))
     : item
       ? editable(kind, item)
       : undefined;
@@ -105,14 +118,15 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     setError("");
   }
   function merge(keep: boolean, approved = false) {
-    if (!actual || !current || actual === expected) return;
-    if (!keep && modified.length && !approved) {
+    if (!actual || !current || actual === expected || checking) return;
+    if (!keep && unsaved && !approved) {
       setReload(true);
       return;
     }
     setPreview(false);
     setReload(false);
-    update(rebase(draft, current, actual, keep, promptAlreadySaved));
+    update(rebase(draft, current, actual, keep, promptAlreadySaved || receipt.data === true));
+    setReviewVersion(undefined);
     setError("");
     setRace(false);
   }
@@ -258,7 +272,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   function requestClose() {
     if (!busy) {
       if (leaving) setLeaving(false);
-      else if (modified.length) setLeaving(true);
+      else if (unsaved) setLeaving(true);
       else close(false);
     }
   }
@@ -344,8 +358,23 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                   Your draft is unchanged. Merge keeps your edited fields and takes the other fields from
                   the server. Review before saving.
                 </p>
-                {current && actual !== expected ? (
+                {checking ? (
+                  receipt.isError ? (
+                    <Notice retry={() => void receipt.refetch()}>
+                      Couldn’t confirm your previous save. Retry before merging.
+                    </Notice>
+                  ) : (
+                    <p role="status">Checking the previous save…</p>
+                  )
+                ) : isPrompt && latest && !knownPrompt && !review ? (
+                  <button type="button" onClick={() => setReviewVersion(latest.id)}>
+                    Review Version {latest.version}
+                  </button>
+                ) : current && actual !== expected ? (
                   <>
+                    {checkReceipt && receipt.data && (
+                      <p>Your last save succeeded. Merge keeps the edits you made since then.</p>
+                    )}
                     <details open>
                       <summary>Current Server Values</summary>
                       <dl>
@@ -377,18 +406,20 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                     </div>
                   </>
                 ) : (
-                  <p>
-                    {prompt.isFetching || detail.isFetching
-                      ? "Loading current values…"
-                      : "This record may have been removed. Keep the draft or copy your work."}
-                  </p>
+                  !prompt.isError && (
+                    <p>
+                      {prompt.isFetching || detail.isFetching
+                        ? "Loading current values…"
+                        : "This record may have been removed. Keep the draft or copy your work."}
+                    </p>
+                  )
                 )}
               </div>
             )}
             {detail.isError && (
               <Notice retry={() => void detail.refetch()}>Couldn’t check for newer edits.</Notice>
             )}
-            {prompt.isError && stale && (
+            {review && prompt.isError && stale && (
               <Notice retry={() => void prompt.refetch()}>Couldn’t load the current prompt.</Notice>
             )}
             <fieldset disabled={busy} className="fields">
@@ -572,7 +603,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
           </div>
           {error && !stale && <Notice>{error} Your draft is still here.</Notice>}
           <footer>
-            {modified.length > 0 && (
+            {unsaved && (
               <button type="button" className="ghost mr-auto" disabled={busy} onClick={() => close(true)}>
                 <Minimize2 /> Keep Draft
               </button>

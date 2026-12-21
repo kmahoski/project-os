@@ -17,6 +17,95 @@ import {
 
 const action = (page: Page) => modal(page).getByRole("textbox", { name: "Next Action", exact: true });
 
+test("a lost update, subsequent peer edits and private prompt revisions stay separate", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, "revisions");
+  await capture(page, "Monday review");
+  const form = modal(page);
+  await edit(page);
+  await action(page).fill("Submitted action");
+  await field(form, "Description").fill("Submitted description");
+  await page.route(
+    "**/rpc/write_record",
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
+  await button(form, "Save").click();
+  await expect(form).toContainText("last save may have succeeded");
+
+  const peer = await context.newPage();
+  await peer.goto(page.url());
+  await edit(peer);
+  await modal(peer).getByRole("textbox", { name: "Description" }).fill("Newer description");
+  await save(peer);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.locator(".rotating")).toHaveCount(0);
+  await page.route("**/rpc/write_confirmed", (route) => route.abort("failed"), { times: 1 });
+  await action(page).fill("");
+  await expect(form).toContainText("Couldn’t confirm your previous save");
+  await expect(button(form, "Merge Changes")).toHaveCount(0);
+  await button(form.locator(".notice"), "Retry").click();
+  await expect(form).toContainText("Your last save succeeded");
+  await expect(form.locator(".conflict")).toContainText("Newer description");
+  await button(form, "Merge Changes").click();
+  await expect(action(page)).toHaveValue("");
+  await expect(form.getByRole("textbox", { name: "Description" })).toHaveValue("Newer description");
+  await save(page);
+  await tab(page, "Prompts");
+  await button(detail(page), "New Version").click();
+  await field(form, "Prompt Text").fill("Reviewed first version");
+  await save(page, "Save Version 1");
+  await tab(page, "Resume");
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/prompt_versions")) reads.push(url.searchParams.get("id") ?? "");
+  });
+  await button(detail(page), "View Text").click();
+  await expect(detail(page).locator("pre")).toHaveText("Reviewed first version");
+  expect(reads).toHaveLength(1);
+  await peer.reload();
+  await tab(peer, "Prompts");
+  const append = async (n: number) => {
+    await button(detail(peer), "New Version").click();
+    await field(modal(peer), "Prompt Text").fill("Private revision " + n);
+    await save(peer, "Save Version " + n);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  };
+  await append(2);
+  await expect(detail(page)).toContainText("Version 2");
+  await expect(button(detail(page), "View Text")).toBeVisible();
+  await expect(detail(page).locator("pre")).toHaveCount(0);
+  expect(reads).toHaveLength(1);
+  await tab(page, "Prompts");
+  await button(detail(page), "New Version").click();
+  await field(form, "Prompt Text").fill("My revision");
+  await append(3);
+  await expect(button(form, "Review Version 3")).toBeVisible();
+  expect(reads).toHaveLength(1);
+  await button(form, "Review Version 3").click();
+  await expect(form.locator(".conflict")).toContainText("Private revision 3");
+  expect(reads).toHaveLength(2);
+  await button(form, "Merge Changes").click();
+  await expect(form.getByRole("textbox", { name: "Prompt Text" })).toHaveValue("My revision");
+  await save(page, "Save Version 4");
+  await peer.close();
+  const snapshot = await exportAll(page);
+  expect(snapshot.projects[0]).toMatchObject({ next_action: null, description: "Newer description" });
+  expect(snapshot.prompt_versions.map((p) => p.body)).toEqual([
+    "Reviewed first version",
+    "Private revision 2",
+    "Private revision 3",
+    "My revision",
+  ]);
+});
+
 test("two editors keep their own drafts, merge deliberately and retry safely", async ({
   page,
   context,

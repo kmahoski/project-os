@@ -138,6 +138,7 @@ export type Database = {
       release_queue: { Args: Record<never, never>; Returns: Json };
       search_projects: { Args: { p_filters?: Json; p_sort?: string; p_desc?: boolean; p_offset?: number; p_limit?: number }; Returns: Json };
       workspace_options: { Args: Record<never, never>; Returns: Json };
+      write_confirmed: { Args: { p_request_id: string; p_id: string }; Returns: boolean };
       write_record: { Args: { p_kind: string; p_id: string; p_project_id: string | null; p_expected: number; p_values: Json; p_request_id: string; p_delete?: boolean }; Returns: string };
     };
     Enums: {

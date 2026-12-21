@@ -126,6 +126,11 @@ export function changed(draft: Draft, baseline = draft.initial) {
   });
 }
 
+export function hasUnsavedWork(draft: Draft) {
+  // Returning to the original value may itself be an edit after a lost reply.
+  return !!draft.pending || changed(draft).length > 0;
+}
+
 // Only a verified deletion permits recovery. A fresh identity avoids both
 // replaying a write receipt and reviving an old record's revision sequence.
 export function canRecover(draft: Draft, detail?: Detail | null, options?: WorkspaceOptions) {
@@ -151,22 +156,24 @@ export function rebase(
   current: Fields,
   revision: number,
   keep: boolean,
-  promptAlreadySaved = false,
+  confirmed = false,
 ): Draft {
   const isPrompt = draft.kind === "prompt_versions";
-  // After a lost create response, apply only what was edited since that
-  // request. This includes a field that was deliberately cleared again.
-  const created = isPrompt ? promptAlreadySaved : draft.expected === 0;
-  const baseline = created ? draft.pending?.values : draft.initial;
+  // A matching new ID proves an insert. Updates need a receipt because
+  // the new revision could belong entirely to another editor.
+  const saved = confirmed || (!isPrompt && draft.expected === 0);
+  const baseline = saved ? draft.pending?.values : draft.initial;
   const changes = keep ? Object.fromEntries(changed(draft, baseline)) : {};
+  const values = { ...current, ...changes };
+  if (draft.kind === "links" && values.kind !== "Conversation") values.original = false;
   return {
     ...draft,
-    id: isPrompt && created ? crypto.randomUUID() : draft.id,
+    id: isPrompt && saved ? crypto.randomUUID() : draft.id,
     title: isPrompt ? draft.title : "Edit " + titles[draft.kind],
     capture: false,
     expected: revision,
     initial: isPrompt ? defaults(draft.kind) : current,
-    values: { ...current, ...changes },
+    values,
     pending: undefined,
     request: crypto.randomUUID(),
   };

@@ -128,7 +128,12 @@ import XCTest
         XCTAssertNil(draft.pending)
         XCTAssertFalse(draft.capture)
         XCTAssertEqual(draft.message().values, ["name": .text("Revised")])
-        try await api.write(draft.message())
+        let update = draft.message()
+        let before = try await api.writeConfirmed(update)
+        XCTAssertFalse(before)
+        try await api.write(update)
+        let after = try await api.writeConfirmed(update)
+        XCTAssertTrue(after)
 
         var prompt = Draft(.prompts, in: initial, changes: ["body": .text("Version one")])
         let first = prompt.message()

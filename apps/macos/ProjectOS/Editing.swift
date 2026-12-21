@@ -212,7 +212,7 @@ struct Draft: Identifiable, Sendable {
     }
 
     var unsaved: Bool {
-        !changed.isEmpty
+        pending != nil || !changed.isEmpty
     }
 
     var title: String {
@@ -295,11 +295,14 @@ struct Draft: Identifiable, Sendable {
                values: expected > 0 && kind != .prompts ? changed : values, requestID: request)
     }
 
-    mutating func rebase(on server: Fields, revision: Int, keepChanges: Bool, promptAlreadySaved: Bool = false) {
-        // A lost reply can leave a successful insert open for editing. Reapply
-        // only subsequent edits, including a field the user cleared again.
+    mutating func rebase(on server: Fields, revision: Int, keepChanges: Bool,
+                         promptAlreadySaved: Bool = false, updateConfirmed: Bool = false)
+    {
+        // An update sends only changed fields. Reconstruct the entire
+        // submitted baseline once its receipt confirms that it committed.
         let created = kind == .prompts ? promptAlreadySaved : expected == 0
-        let baseline = created ? (pending?.values ?? original) : original
+        let baseline = created || updateConfirmed
+            ? original.merging(pending?.values ?? [:]) { _, submitted in submitted } : original
         let edits = keepChanges ? changes(since: baseline) : [:]
         if kind == .prompts && created {
             id = UUID()
@@ -308,6 +311,9 @@ struct Draft: Identifiable, Sendable {
         expected = revision
         original = kind == .prompts ? kind.defaults : server
         values = server.merging(edits) { _, draft in draft }
+        if kind == .links, values["kind"] != .text("Conversation") {
+            values["original"] = .bool(false)
+        }
         request = UUID()
     }
 

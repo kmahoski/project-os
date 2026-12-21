@@ -35,7 +35,7 @@ import {
   pathFor,
 } from "@/lib/domain";
 import type { SavedFilter } from "@/lib/database";
-import { type Draft, startDraft, changed } from "@/lib/edit";
+import { type Draft, startDraft, hasUnsavedWork } from "@/lib/edit";
 import { Editor } from "./editor";
 import { Library, Publishing, type Sort } from "./library";
 import { Home } from "./home";
@@ -194,7 +194,7 @@ function Shell({
   const [desc, setDesc] = useState(true);
   const [offset, setOffset] = useState(0);
   const activeDraft = drafts.find((d) => d.id === active);
-  const unsaved = drafts.some((d) => changed(d).length > 0);
+  const unsaved = drafts.some(hasUnsavedWork);
   const library = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
   const nextFocus = useRef<{ reset: boolean; restore?: boolean } | undefined>(undefined);
