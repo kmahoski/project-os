@@ -1,0 +1,91 @@
+name: ProjectOS
+options:
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  groupSortPosition: top
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift.git
+    exactVersion: 2.55.9
+configs:
+  Debug: debug
+  Testing: debug
+  Release: release
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 1
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: YES
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+  configs:
+    Debug:
+      CODE_SIGN_IDENTITY: "-"
+    Testing:
+      CODE_SIGN_IDENTITY: "-"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG PROJECT_OS_TEST_HOST"
+targets:
+  ProjectOS:
+    type: application
+    platform: macOS
+    sources:
+      - path: ProjectOS
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Testing: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kmahoski.ProjectOS
+        PRODUCT_NAME: ProjectOS
+        PROJECT_OS_DISPLAY_NAME: Project OS
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Config/ProjectOS.entitlements
+        INFOPLIST_FILE: Config/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: io.github.kmahoski.ProjectOS.local
+        Testing:
+          PRODUCT_BUNDLE_IDENTIFIER: io.github.kmahoski.ProjectOS.testhost
+          PROJECT_OS_DISPLAY_NAME: Project OS Tests
+    dependencies:
+      - package: Supabase
+        product: Supabase
+  ProjectOSTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: ProjectOSTests
+      - path: ../../contracts
+        buildPhase: resources
+        type: folder
+    dependencies:
+      - target: ProjectOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kmahoski.ProjectOS.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ProjectOS.app/Contents/MacOS/ProjectOS"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  ProjectOS:
+    build:
+      targets:
+        ProjectOS: all
+        ProjectOSTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Testing
+      targets:
+        - ProjectOSTests
+    archive:
+      config: Release

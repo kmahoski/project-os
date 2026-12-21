@@ -1,0 +1,411 @@
+import Foundation
+
+enum Value: Codable, Hashable, Sendable {
+    case text(String), list([String]), bool(Bool), object([String: Value]), null
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.singleValueContainer()
+        if box.decodeNil() {
+            self = .null
+        } else if let flag = try? box.decode(Bool.self) {
+            self = .bool(flag)
+        } else if let string = try? box.decode(String.self) {
+            self = .text(string)
+        } else if let strings = try? box.decode([String].self) {
+            self = .list(strings)
+        } else {
+            self = .object(try box.decode([String: Value].self))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.singleValueContainer()
+        switch self {
+        case .null: try box.encodeNil()
+        case let .bool(value): try box.encode(value)
+        case let .text(value): try box.encode(value)
+        case let .list(value): try box.encode(value)
+        case let .object(value): try box.encode(value)
+        }
+    }
+
+    var text: String {
+        if case let .text(value) = self {
+            return value
+        }
+        return ""
+    }
+
+    var list: [String] {
+        if case let .list(values) = self {
+            return values
+        }
+        return []
+    }
+
+    var isTrue: Bool {
+        self == .bool(true)
+    }
+
+    static func optional(_ value: String?) -> Self {
+        value.map(Self.text) ?? .null
+    }
+}
+
+typealias Fields = [String: Value]
+
+struct FilterSet: Hashable, Codable, Sendable {
+    var fields: Fields = [:]
+
+    init(_ values: Fields = [:]) {
+        // The web client can serialize false flags and an empty search. They
+        // don't narrow the result or warrant an active-filter indicator.
+        fields = values.filter { ![.text(""), .bool(false), .list([])].contains($0.value) }
+    }
+
+    init(from decoder: Decoder) throws {
+        try self.init(Fields(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try fields.encode(to: encoder)
+    }
+
+    var query: String {
+        get { fields["query"]?.text ?? "" }
+        set { fields["query"] = newValue.isEmpty ? nil : .text(newValue) }
+    }
+
+    subscript(flag key: String) -> Bool {
+        get { fields[key]?.isTrue == true }
+        set { fields[key] = newValue ? .bool(true) : nil }
+    }
+
+    subscript(_ key: String) -> [String] {
+        get { fields[key]?.list ?? [] }
+        set { fields[key] = newValue.isEmpty ? nil : .list(newValue) }
+    }
+
+    func includes(_ key: String, _ value: String) -> Bool {
+        self[key].contains { $0.lowercased() == value.lowercased() }
+    }
+
+    mutating func toggle(_ key: String, _ value: String) {
+        let remaining = self[key].filter { $0.lowercased() != value.lowercased() }
+        self[key] = remaining.count == self[key].count ? remaining + [value] : remaining
+    }
+}
+
+struct WorkspaceOptions: Decodable, Sendable {
+    var choices: [String: [String]] = [:]
+    var saved_filters: [SavedFilter] = []
+    var active = 0
+    var favorites = 0
+    var archived = 0
+
+    static let dimensions = [
+        ("status", "Status"), ("kind", "Kind"), ("priority", "Priority"), ("client", "Client or Collection"),
+        ("categories", "Categories"), ("tags", "Tags"), ("ai_tools", "AI Tools"), ("models", "Models"),
+        ("ides", "IDEs"), ("stack", "Stack"), ("platforms", "Platforms"), ("structure", "Repository Structure"),
+        ("repository_visibility", "Repository Visibility"), ("publication", "Publication"), ("channel", "Channel"),
+        ("state", "Release State"), ("visibility", "Release Visibility")
+    ]
+
+    func values(_ key: String) -> [String] {
+        let base: [String] = switch key {
+        case "status": WorkStatus.allCases.map(\.rawValue)
+        case "kind": [
+                "Software",
+                "Research",
+                "Knowledge Base",
+                "Book",
+                "Video",
+                "Social Media",
+                "Publishing System",
+                "Other"
+            ]
+        case "priority": WorkPriority.allCases.map(\.rawValue)
+        case "structure": RepositoryStructure.allCases.map(\.rawValue)
+        case "visibility", "repository_visibility": Visibility.allCases.map(\.rawValue)
+        case "publication": ["Live", "Public", "No Live Releases", "No Releases"]
+        case "channel": [
+                "GitHub",
+                "Vercel",
+                "App Store",
+                "Amazon KDP",
+                "YouTube",
+                "LinkedIn",
+                "Instagram",
+                "TikTok",
+                "X",
+                "Bluesky"
+            ]
+        case "format": ["Kindle", "Paperback", "Hardcover", "Production", "Preview"]
+        case "ai_tools": ["Codex CLI", "Claude Code", "ChatGPT", "Claude"]
+        case "ides": ["VS Code", "Xcode", "Cursor", "Zed"]
+        case "platforms": ["Web", "macOS", "iOS", "iPadOS", "Windows", "Linux", "Android"]
+        case "state": ReleaseState.allCases.map(\.rawValue)
+        default: []
+        }
+        return uniqueLabels((choices[key] ?? []) + base)
+    }
+}
+
+func uniqueLabels(_ strings: [String]) -> [String] {
+    var seen = Set<String>()
+    return strings.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+}
+
+struct ProjectPage: Decodable, Sendable {
+    let items: [Summary]
+    let total: Int
+}
+
+struct HomeProjects: Sendable {
+    let featured: Summary?
+    let starred: [Summary]
+    let others: [Summary]
+
+    init(recent: [Summary], favorites: [Summary]) {
+        let first = recent.first { [.inProgress, .draft, .planned].contains($0.project.status) } ?? recent.first
+        featured = first
+        starred = favorites.filter { $0.id != first?.id }
+        let shown = Set(favorites.map(\.id))
+        others = recent.filter { $0.id != first?.id && !shown.contains($0.id) }
+    }
+}
+
+enum ProjectOrder: String, CaseIterable, Sendable {
+    case activity, name, status, kind, stack, date, priority, publication
+
+    var title: String {
+        self == .date ? "Project Date" : rawValue.capitalized
+    }
+
+    // The table describes the sort. PostgreSQL applies it to the entire result
+    // before pagination, including a stable UUID tie-break.
+    var column: KeyPathComparator<Summary>? {
+        switch self {
+        case .activity: KeyPathComparator(\.project.last_activity_at)
+        case .name: KeyPathComparator(\.project.name)
+        case .status: KeyPathComparator(\.project.status.rawValue)
+        case .kind: KeyPathComparator(\.kindLabel)
+        case .stack: KeyPathComparator(\.stackLabel)
+        case .publication: KeyPathComparator(\.live)
+        case .date, .priority: nil
+        }
+    }
+}
+
+struct Summary: Decodable, Identifiable, Hashable, Sendable {
+    let project: Project
+    let releaseCount, live, visible, ready, planned: Int
+    var id: UUID {
+        project.id
+    }
+
+    var kindLabel: String {
+        project.kind ?? "—"
+    }
+
+    var stackLabel: String {
+        project.stack.joined(separator: ", ")
+    }
+
+    enum Keys: String, CodingKey { case release_count, live_count, public_count, ready_count, planned_count }
+    init(from decoder: Decoder) throws {
+        project = try Project(from: decoder)
+        let box = try decoder.container(keyedBy: Keys.self)
+        releaseCount = try box.decode(Int.self, forKey: .release_count)
+        live = try box.decode(Int.self, forKey: .live_count)
+        visible = try box.decode(Int.self, forKey: .public_count)
+        ready = try box.decode(Int.self, forKey: .ready_count)
+        planned = try box.decode(Int.self, forKey: .planned_count)
+    }
+
+    var publication: String {
+        if live > 0 {
+            return "\(live) live" + (visible > 0 ? " · \(visible) public" : "")
+        }
+        if ready > 0 {
+            return "\(ready) ready"
+        }
+        if planned > 0 {
+            return "\(planned) planned"
+        }
+        return releaseCount > 0 ? "Retired" : "No releases"
+    }
+}
+
+struct PromptInfo: Identifiable, Decodable, Hashable, Sendable {
+    let id: UUID
+    let version: Int
+    let summary, tool: String?
+    let created_at: String
+}
+
+struct Detail: Decodable, Identifiable, Sendable {
+    var id: UUID {
+        project.id
+    }
+
+    let project: Project
+    let notes: [Note]
+    let prompts: [PromptInfo]
+    let links: [ProjectLink]
+    let repositories: [Repository]
+    let releases: [Release]
+
+    var upcoming: Release? {
+        releases.filter(\.isUpcoming).min(by: Release.earlier)
+    }
+
+    func url(for release: Release) -> URL? {
+        webURL(release.url ?? repositories.first(where: { $0.id == release.repository_id })?.url)
+    }
+}
+
+extension Release {
+    var isUpcoming: Bool {
+        state == .ready || state == .planned
+    }
+
+    var displayDate: String? {
+        isUpcoming ? planned_date : actual_date ?? planned_date
+    }
+
+    static func earlier(_ a: Release, _ b: Release) -> Bool {
+        if let first = a.planned_date, let second = b.planned_date, first != second {
+            return first < second
+        }
+        if (a.planned_date == nil) != (b.planned_date == nil) {
+            return b.planned_date == nil
+        }
+        return a.id.uuidString < b.id.uuidString
+    }
+}
+
+struct QueueItem: Decodable, Identifiable, Sendable {
+    let release: Release
+    let projectName: String
+    let resolvedURL: String?
+    var id: UUID {
+        release.id
+    }
+
+    enum Keys: String, CodingKey { case project_name, resolved_url }
+    init(from decoder: Decoder) throws {
+        release = try Release(from: decoder)
+        let box = try decoder.container(keyedBy: Keys.self)
+        projectName = try box.decode(String.self, forKey: .project_name)
+        resolvedURL = try box.decodeIfPresent(String.self, forKey: .resolved_url)
+    }
+}
+
+enum Entity: String, Codable, Sendable {
+    case projects, notes, prompts = "prompt_versions", links, repositories, releases, filters = "saved_filters"
+}
+
+struct Change: Encodable, Sendable, Identifiable {
+    let kind: Entity
+    let id: UUID
+    let parent: UUID?
+    let expected: Int
+    let values: Fields
+    let remove: Bool
+    let requestID: UUID
+
+    init(_ kind: Entity, id: UUID = UUID(), parent: UUID? = nil, expected: Int = 0,
+         values: Fields, remove: Bool = false, requestID: UUID = UUID())
+    {
+        self.kind = kind
+        self.id = id
+        self.parent = parent
+        self.expected = expected
+        self.values = values
+        self.remove = remove
+        self.requestID = requestID
+    }
+
+    enum Keys: String, CodingKey { case p_kind, p_id, p_project_id, p_expected, p_values, p_delete, p_request_id }
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: Keys.self)
+        try box.encode(kind, forKey: .p_kind)
+        try box.encode(id, forKey: .p_id)
+        try box.encode(parent, forKey: .p_project_id)
+        try box.encode(expected, forKey: .p_expected)
+        try box.encode(values, forKey: .p_values)
+        try box.encode(remove, forKey: .p_delete)
+        try box.encode(requestID, forKey: .p_request_id)
+    }
+}
+
+func webURL(_ value: String?) -> URL? {
+    guard let value, !value.contains("\\"), !value.contains(where: \.isWhitespace),
+          value.range(
+              of: #"(?i)^https?://(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[a-f0-9:]+\])(?::[0-9]{1,5})?(?:[/?#]|$)"#,
+              options: .regularExpression
+          ) != nil,
+          let url = URL(string: value, encodingInvalidCharacters: false),
+          ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+          let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+          (1 ... 65535).contains(url.port ?? 443) else { return nil }
+    return url
+}
+
+enum Day {
+    static func string(_ date: Date = .now) -> String {
+        let calendar = Calendar(identifier: .gregorian)
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    static func date(_ string: String) -> Date? {
+        let parts = string.split(separator: "-").compactMap { Int($0) }
+        guard string.count == 10, parts.count == 3 else { return nil }
+        let calendar = Calendar(identifier: .gregorian)
+        guard let date = calendar.date(from: DateComponents(
+            year: parts[0],
+            month: parts[1],
+            day: parts[2],
+            hour: 12
+        )),
+            self.string(date) == string else { return nil }
+        return date
+    }
+
+    static func label(_ value: String?) -> String {
+        guard let value, let date = date(value) else { return "Undated" }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    static func event(_ value: String) -> Date? {
+        (try? Date(
+            value,
+            strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)
+                .timeZone(separator: .colon)
+        ))
+            ?? ISO8601DateFormatter().date(from: value)
+    }
+
+    static func activity(_ date: Date, now: Date = .now) -> String {
+        let minutes = Int(now.timeIntervalSince(date) / 60)
+        if minutes < 1 {
+            return "Just now"
+        }
+        if minutes < 60 {
+            return "\(minutes)m ago"
+        }
+        if minutes < 1440 {
+            return "\(minutes / 60)h ago"
+        }
+        if minutes < 10080 {
+            return "\(minutes / 1440)d ago"
+        }
+        if Calendar.current.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(.dateTime.month(.abbreviated).day())
+        }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+}

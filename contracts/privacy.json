@@ -1,0 +1,82 @@
+[
+  {
+    "input": "Read [guide](https://docs.example.test/wiki/Guide_(Team)?session=hidden#field).",
+    "hidden": "Read [guide]([link omitted]).",
+    "shared": "Read [guide](https://docs.example.test/wiki/Guide_(Team))."
+  },
+  {
+    "input": "See https://example.org/Atlas(v2) and https://example.org/guide#private",
+    "hidden": "See [link omitted] and [link omitted]",
+    "shared": "See https://example.org/Atlas(v2) and https://example.org/guide"
+  },
+  {
+    "input": "https://demo:example@example.org/path",
+    "hidden": "[link omitted]",
+    "shared": "[link omitted]"
+  },
+  {
+    "input": "git@example.test:private/repo.git\nssh://git@example.test/private\npostgresql://sample:sample@localhost/test",
+    "hidden": "[link omitted]\n[link omitted]\n[link omitted]",
+    "shared": "[link omitted]\n[link omitted]\n[link omitted]"
+  },
+  {
+    "input": "//example.org/private and www.example.org/team",
+    "hidden": "[link omitted] and [link omitted]",
+    "shared": "[link omitted] and [link omitted]"
+  },
+  {
+    "input": "file:///Volumes/Drive A/Hidden.md\n/Users/example/My Notes\nC:\\Local Files\\file.txt",
+    "hidden": "[local path removed]\n[local path removed]\n[local path removed]",
+    "shared": "[local path removed]\n[local path removed]\n[local path removed]"
+  },
+  {
+    "input": "refresh_token = 'example'\nACCESS_TOKEN=example\nCLIENT_SECRET=example\napiKey: example",
+    "hidden": "[credential removed]\n[credential removed]\n[credential removed]\n[credential removed]",
+    "shared": "[credential removed]\n[credential removed]\n[credential removed]\n[credential removed]"
+  },
+  {
+    "input": "Here\n-----BEGIN PRIVATE KEY-----\nfictional example\n-----END PRIVATE KEY-----\nDone",
+    "hidden": "Here\n[credential removed]\nDone",
+    "shared": "Here\n[credential removed]\nDone"
+  },
+  {
+    "input": "Keep C++, C#, Next.js, .NET, a/b, and Café.\nЗаврши ја проверката.",
+    "hidden": "Keep C++, C#, Next.js, .NET, a/b, and Café.\nЗаврши ја проверката.",
+    "shared": "Keep C++, C#, Next.js, .NET, a/b, and Café.\nЗаврши ја проверката."
+  },
+  {
+    "input": "See https://example.org:4444/book?q=example#top.",
+    "hidden": "See [link omitted].",
+    "shared": "See https://example.org:4444/book."
+  },
+  {
+    "input": "[draft](https://example.org/item?id=42&token=example)",
+    "hidden": "[draft]([link omitted])",
+    "shared": "[draft](https://example.org/item)"
+  },
+  {
+    "input": "mailto:sample@example.test",
+    "hidden": "[link omitted]",
+    "shared": "[link omitted]"
+  },
+  {
+    "input": "Guide https://docs.example.test/home/guide?private=1 and https://example.org/Users/team/notes#draft next.",
+    "hidden": "Guide [link omitted] and [link omitted] next.",
+    "shared": "Guide https://docs.example.test/home/guide and https://example.org/Users/team/notes next."
+  },
+  {
+    "input": "[source](https://example.org/test/blob/main/home/README.md) then /Users/person/Notes.txt",
+    "hidden": "[source]([link omitted]) then [local path removed]",
+    "shared": "[source](https://example.org/test/blob/main/home/README.md) then [local path removed]"
+  },
+  {
+    "input": "password=https://example.org/credentials\nKey https://example.org/token=example",
+    "hidden": "[credential removed]\nKey [link omitted]",
+    "shared": "[credential removed]\nKey [link omitted]"
+  },
+  {
+    "input": "Build -I/Users/example/headers\nLocal /home/username/doc\nfile:///Users/test/notes",
+    "hidden": "Build -I[local path removed]\nLocal [local path removed]\n[local path removed]",
+    "shared": "Build -I[local path removed]\nLocal [local path removed]\n[local path removed]"
+  }
+]

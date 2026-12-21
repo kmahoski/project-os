@@ -1,0 +1,137 @@
+import { test, expect } from "@playwright/test";
+import { check } from "./axe";
+import { button, detail, field, fit, modal, navigate, save, signIn, snap, tab } from "./flows";
+
+test("daily workspace · resume, jump across the library and edit the right release", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.name));
+  await page.goto("/");
+  await expect(field(page, "Email")).toBeVisible();
+  await snap(page, "sign-in");
+  const external = await signIn(page, "daily");
+  const home = page.locator(".home");
+  const rows = home.locator(".home-row");
+  await expect(home.locator(".scheduled-release")).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
+  expect(
+    await rows.evaluateAll((all) => new Set(all.map((row) => row.getAttribute("data-project"))).size),
+  ).toBe(5);
+  await expect(home.locator(".continue-project")).toContainText("Margin Notes");
+  await expect(home).toContainText("Proofread the chapter");
+  await snap(page, "home");
+  await check(page, "Populated home");
+  for (const width of [320, 390, 768, 899, 900, 1024, 1101, 1220, 1280, 1440]) {
+    await page.setViewportSize({ width, height: width < 400 ? 780 : 920 });
+    await fit(page);
+    if (width <= 390) {
+      const clipping = await home
+        .locator(".home-row:not(.continue-project) .row-main > span")
+        .evaluateAll((items) =>
+          items.some(
+            (item) => item.scrollWidth > item.clientWidth + 1 || item.scrollHeight > item.clientHeight + 1,
+          ),
+        );
+      expect(clipping, "Keep short next actions readable at " + width).toBe(false);
+    }
+    if ([320, 390, 1024, 1280].includes(width)) await snap(page, "home-" + width);
+  }
+  await home.locator(".continue-project").click();
+  await expect(detail(page).locator(".markdown")).toContainText("72 characters");
+  await fit(page);
+  await snap(page, "home-resume");
+  await check(page, "Populated home-resume");
+  await button(detail(page), "Close Project").click();
+  await navigate(page, "Projects");
+  await expect(page.locator(".project-row")).toHaveCount(5);
+  await snap(page, "library");
+  await check(page, "Populated library");
+  await page.locator(".project-row").first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".project-row").nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(detail(page)).toContainText("Margin Notes");
+  await page.keyboard.press("Control+k");
+  const search = field(modal(page), "Search Commands");
+  await search.fill("Retrieval");
+  await expect(modal(page).getByRole("option")).toHaveCount(1);
+  await expect(modal(page)).toContainText("Lightweight Retrieval Study");
+  await snap(page, "jump");
+  await check(page, "Populated jump");
+  await search.press("Enter");
+  await expect(detail(page)).toContainText("Compare recall");
+  await button(detail(page), "Archive Project").click();
+  await button(modal(page), "Archive Project").click();
+  await expect(detail(page)).toContainText("Archived");
+  await navigate(page, "Home");
+  await page.keyboard.press("Meta+k");
+  await search.fill("Retrieval");
+  await expect(modal(page).getByRole("option")).toContainText("Archived");
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: "Archive", exact: true })).toBeVisible();
+  await button(detail(page), "Restore Project").click();
+  await expect(detail(page)).not.toContainText("Archived");
+  await navigate(page, "Publishing Queue");
+  await expect(page.locator(".queue-row")).toHaveCount(6);
+  await snap(page, "publishing");
+  await check(page, "Populated publishing");
+  for (const width of [320, 390, 615, 650, 900, 1101, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    await fit(page);
+    if (width === 390) await snap(page, "publishing-phone");
+  }
+  const hardcover = page.locator(".queue-row").filter({ hasText: "Hardcover" });
+  await hardcover.locator(".release-open").click();
+  await expect(detail(page).locator(".highlighted")).toContainText("Hardcover");
+  await expect(page.locator(".queue-row.selected")).toHaveCount(1);
+  await expect(hardcover).toHaveClass(/selected/);
+  await tab(page, "Overview");
+  await hardcover.locator(".release-open").click();
+  await expect(detail(page).locator(".highlighted")).toContainText("Hardcover");
+  await fit(page);
+  await snap(page, "publishing-detail");
+  await check(page, "Populated publishing-detail");
+  await button(detail(page), "Close Project").click();
+  await expect(hardcover.locator(".release-open")).toBeFocused();
+  const pencil = hardcover.getByRole("button", { name: /Edit Release .*Hardcover/ });
+  await pencil.click();
+  await expect(field(modal(page), "Format or Environment")).toHaveValue("Hardcover");
+  await field(modal(page), "Label").fill("Library Edition");
+  await save(page);
+  await expect(hardcover).toContainText("Library Edition");
+  await expect(pencil).toBeFocused();
+  await expect(page.locator(".queue-row").filter({ hasText: "First Edition" })).toHaveCount(2);
+  await navigate(page, "Settings");
+  await button(page, "Dark").click();
+  await navigate(page, "Home");
+  await expect(home.locator(".scheduled-release")).toHaveCount(4);
+  await snap(page, "home-dark");
+  await check(page, "Populated home-dark");
+  await page.setViewportSize({ width: 390, height: 820 });
+  const paperback = home.locator(".scheduled-release").filter({ hasText: "Paperback" });
+  await paperback.click();
+  await expect(detail(page).locator(".highlighted")).toContainText("Paperback");
+  await tab(page, "Resume");
+  await expect(detail(page)).toContainText("Proofread");
+  await button(detail(page), "Back").click();
+  await expect(paperback).toBeFocused();
+  await expect(home.locator('[aria-pressed="true"]')).toHaveCount(1);
+  await navigate(page, "Projects");
+  const query = field(page, "Search Projects");
+  await query.fill("Retrieval");
+  await query.press("Enter");
+  await expect(detail(page)).toContainText("Compare recall");
+  await button(detail(page), "Back").click();
+  await expect(query).toHaveValue("Retrieval");
+  await navigate(page, "Settings");
+  await page.goBack();
+  await expect(query).toHaveValue("Retrieval");
+  await expect(page.locator(".project-row")).toHaveCount(1);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain("Retrieval");
+  await page.keyboard.press("Meta+k");
+  await search.fill("Margin Notes");
+  await search.press("Enter");
+  await expect(detail(page)).toContainText("Margin Notes");
+  expect(external).toEqual([]);
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,29 @@
+name: Feature idea
+description: Propose a change to an everyday project workflow
+title: "[Idea] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Please use a fictional example and omit private links, prompts and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How would you like it to work?
+      description: Include relevant keyboard or touch interactions and the expected result.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where would you use it?
+      options:
+        - Both clients
+        - Web
+        - macOS
+        - Developer tools or documentation
+    validations:
+      required: true

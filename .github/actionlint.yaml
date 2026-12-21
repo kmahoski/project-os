@@ -1,0 +1,5 @@
+# The hosted Xcode 27 image is newer than actionlint's built-in macOS labels.
+# https://github.com/actions/runner-images/issues/15397
+self-hosted-runner:
+  labels:
+    - xcode-27

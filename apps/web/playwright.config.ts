@@ -1,0 +1,39 @@
+import { defineConfig } from "@playwright/test";
+
+const engine = process.env.PROJECT_OS_BROWSER ?? "chromium";
+if (engine !== "chromium" && engine !== "webkit" && engine !== "firefox") {
+  throw new Error("Set PROJECT_OS_BROWSER to chromium, webkit or firefox.");
+}
+const production = process.env.PROJECT_OS_E2E_PRODUCTION === "1";
+const port = production ? 3001 : 3000;
+const baseURL = "http://127.0.0.1:" + port;
+
+export default defineConfig({
+  testDir: "./tests",
+  testMatch: "**/*.spec.ts",
+  outputDir: "../../build/playwright",
+  workers: 1,
+  retries: 0,
+  reporter: "list",
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
+  use: {
+    baseURL,
+    browserName: engine,
+    channel: engine === "chromium" && process.env.PROJECT_OS_CHROMIUM !== "bundled" ? "chrome" : undefined,
+    headless: true,
+    viewport: { width: 1440, height: 920 },
+    permissions: engine === "chromium" ? ["clipboard-read", "clipboard-write"] : [],
+    trace: "off",
+    video: "off",
+    screenshot: "off",
+    actionTimeout: 12_000,
+  },
+  webServer: {
+    command: "pnpm " + (production ? "start" : "dev") + " --port " + port,
+    url: baseURL,
+    timeout: 120_000,
+    reuseExistingServer: !production,
+    env: { NEXT_TELEMETRY_DISABLED: "1", PROJECT_OS_TEST_LOGINS: "" },
+  },
+});

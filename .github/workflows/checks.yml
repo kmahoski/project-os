@@ -1,0 +1,71 @@
+name: Project OS checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  SUPABASE_TELEMETRY_DISABLED: "true"
+  PROJECT_OS_MIN_FREE_GIB: "4"
+
+jobs:
+  web:
+    name: Web and PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the locked workspace
+        run: |
+          bash scripts/check-disk.sh
+          npm install --global --no-fund --no-audit --ignore-scripts pnpm@9.15.9
+          pnpm install --frozen-lockfile
+      - name: Check the web client
+        run: |
+          pnpm format:check
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          bash scripts/check-disk.sh
+          pnpm build
+      - name: Check migrations, isolation, recovery and type drift
+        run: |
+          bash scripts/check-disk.sh
+          docker run --rm --network none --user postgres \
+            --env PROJECT_OS_MIN_FREE_GIB \
+            --volume "$PWD:/work:ro" --workdir /work \
+            --volume "$(command -v node):/usr/local/bin/node:ro" \
+            postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8 \
+            bash -ec 'bash scripts/sql-unit.sh test && bash scripts/sql-unit.sh restore && bash scripts/sql-unit.sh types --check'
+
+  mac:
+    name: Swift contracts and unsigned Release
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Swift client
+        run: |
+          bash scripts/check-disk.sh
+          xcodebuild -version
+          bash scripts/swift-contract.sh
+          bash scripts/check-native-source.sh
+          bash scripts/mac.sh release-check -quiet
+          git diff --exit-code -- apps/macos/ProjectOS.xcodeproj

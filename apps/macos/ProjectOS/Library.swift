@@ -1,0 +1,601 @@
+import SwiftUI
+
+struct ProjectLibrary: View {
+    @Environment(Workspace.self) private var model
+
+    var body: some View {
+        switch model.destination {
+        case .home: HomeView()
+        case .queue: PublishingQueue()
+        default: ProjectList()
+        }
+    }
+}
+
+struct ProjectRow: View {
+    @Environment(Workspace.self) private var model
+    let item: Summary
+    var compact = false
+    @State private var hovering = false
+    private var p: Project {
+        item.project
+    }
+
+    var body: some View {
+        Group {
+            if model.isLibrary {
+                // The enclosing List owns mouse and keyboard selection.
+                content
+            } else {
+                Button {
+                    model.select(item.id)
+                    model.tab = .resume
+                } label: {
+                    content.background(
+                        model.selected == item.id && model.selectedRelease == nil ? Color.accentColor
+                            .opacity(0.13) :
+                            hovering ? Color.secondary.opacity(0.07) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+            }
+        }
+        .contextMenu { ProjectMenu(p: p) }
+        .accessibilityIdentifier("ProjectRow-" + item.id.uuidString)
+    }
+
+    @ViewBuilder private var metadata: some View {
+        StatusLabel(value: p.status.rawValue)
+        if let date = Day.event(p.last_activity_at) {
+            ActivityTime(date: date).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var content: some View {
+        HStack(spacing: 11) {
+            KindMark(kind: p.kind)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(p.name).font(.body.weight(.semibold)).lineLimit(compact ? 2 : 1).help(p.name)
+                    if p.favorite && model.isLibrary {
+                        Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange)
+                    }
+                }
+                Text(p.next_action ?? p.description ?? "No next action").lineLimit(compact ? 2 : 1)
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                if model.isLibrary {
+                    Text([p.kind, p.stack.isEmpty ? nil : p.stack.joined(separator: ", "), item.publication]
+                        .compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if compact {
+                    HStack { metadata }
+                }
+            }
+            Spacer(minLength: 0)
+            if !compact {
+                VStack(alignment: .trailing, spacing: 5) { metadata }
+            }
+        }
+        .padding(.vertical, 10).padding(.horizontal, 8)
+        .contentShape(Rectangle())
+    }
+}
+
+struct ProjectMenu: View {
+    @Environment(Workspace.self) private var model
+    let p: Project
+    var body: some View {
+        Button("Resume Project", systemImage: "arrow.right.circle") {
+            model.select(p.id)
+            model.tab = .resume
+        }
+        Button("Edit Project…", systemImage: "pencil") { model.edit(Draft(p)) }
+        Button(
+            p.favorite ? "Remove from Favorites" : "Add to Favorites",
+            systemImage: p.favorite ? "star.slash" : "star"
+        ) {
+            model.updateProject(p, ["favorite": .bool(!p.favorite)])
+        }
+        Divider()
+        Button(p.archived_at == nil ? "Archive…" : "Restore", systemImage: "archivebox") {
+            model.updateProject(p, ["archived": .bool(p.archived_at == nil)], confirm: p.archived_at == nil)
+        }
+    }
+}
+
+private struct ProjectList: View {
+    @Environment(Workspace.self) private var model
+    @FocusState private var searching: Bool
+    @FocusState private var rowsFocused: Bool
+    @State private var showFilters = false
+    private var query: Binding<String> {
+        Binding(get: { model.filters.query }, set: {
+            model.filters.query = $0
+            model.loadList(reset: true, debounce: true)
+        })
+    }
+
+    private var narrowed: Bool {
+        model.filters.fields.keys.contains { !["favorite", "archived"].contains($0) } ||
+            (model.destination == .archive && model.filters[flag: "favorite"])
+    }
+
+    private var hasChips: Bool {
+        (model.destination == .archive && model.filters[flag: "favorite"]) ||
+            WorkspaceOptions.dimensions.contains { !model.filters[$0.0].isEmpty }
+    }
+
+    private var selected: Binding<UUID?> {
+        Binding(get: { model.selected }, set: {
+            if let id = $0, id != model.selected {
+                model.select(id)
+            }
+        })
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            controls
+            Divider()
+            if model.page.items.isEmpty && model.loading {
+                ProgressView("Finding Projects…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.page.items.isEmpty {
+                ContentUnavailableView {
+                    Label(
+                        narrowed ? "No Matches" : "No Projects Here",
+                        systemImage: narrowed ? "magnifyingglass" : "folder"
+                    )
+                } description: {
+                    Text(narrowed ? "Try fewer filters or include notes and prompts." :
+                        "This view has no projects yet.")
+                } actions: {
+                    if narrowed || model.offset > 0 {
+                        Button("Clear Filters") { model.navigate(model.destination) }
+                    } else if model.destination == .projects {
+                        Button("New Project…") { model.edit(Draft(.projects)) }
+                    }
+                }
+            } else {
+                GeometryReader { size in
+                    if size.size.width >= 785 {
+                        @Bindable var model = model
+                        Table(model.page.items, selection: selected, sortOrder: $model.tableSort) {
+                            TableColumn("Name", value: \.project.name) { item in
+                                nameColumn(item)
+                            }.width(min: 168, ideal: 290)
+                            TableColumn("Status", value: \.project.status.rawValue) { item in
+                                StatusLabel(value: item.project.status.rawValue)
+                            }.width(100)
+                            TableColumn("Kind", value: \.kindLabel) { item in
+                                Text(item.kindLabel).lineLimit(1).help(item.kindLabel)
+                            }.width(min: 70, ideal: 104)
+                            TableColumn("Stack", value: \.stackLabel) { item in
+                                Text(item.stackLabel.isEmpty ? "—" : item.stackLabel).lineLimit(1)
+                                    .help(item.stackLabel)
+                            }.width(min: 88, ideal: 132)
+                            TableColumn("Publication", value: \.live) { item in
+                                Text(item.publication).lineLimit(1).help(item.publication)
+                                    .foregroundStyle(item.live > 0 ? Color.green : Color.secondary)
+                            }.width(min: 105, ideal: 123)
+                            TableColumn("Activity", value: \.project.last_activity_at) { item in
+                                if let date = Day.event(item.project.last_activity_at) {
+                                    ActivityTime(date: date)
+                                }
+                            }.width(85)
+                        }
+                        .alternatingRowBackgrounds(.disabled)
+                        .contextMenu(forSelectionType: UUID.self) { selection in
+                            if let item = model.page.items.first(where: { selection.contains($0.id) }) {
+                                ProjectMenu(p: item.project)
+                            }
+                        }
+                    } else {
+                        ScrollViewReader { reader in
+                            List(model.page.items, selection: selected) { item in
+                                ProjectRow(item: item, compact: size.size.width < 405)
+                                    .tag(item.id).listRowSeparator(.hidden)
+                            }
+                            .listStyle(.inset)
+                            .focused($rowsFocused)
+                            .task {
+                                // Selecting a table row can replace the table with this list.
+                                // Restore its keyboard focus and keep the chosen row in view.
+                                await Task.yield()
+                                guard !Task.isCancelled, let id = model.selected, !searching,
+                                      model.page.items.contains(where: { $0.id == id }) else { return }
+                                reader.scrollTo(id)
+                                rowsFocused = true
+                            }
+                        }
+                    }
+                }
+                Divider()
+                HStack {
+                    Text(
+                        "\(model.loadedOffset + 1)–\(model.loadedOffset + model.page.items.count) of \(model.page.total)"
+                    )
+                    .monospacedDigit()
+                    Spacer()
+                    Button("Previous Page", systemImage: "chevron.left") {
+                        model.offset = max(0, model.loadedOffset - 40)
+                        model.loadList()
+                    }.disabled(model.loadedOffset == 0 || model.loading)
+                    Button("Next Page", systemImage: "chevron.right") {
+                        model.offset = model.loadedOffset + 40
+                        model.loadList()
+                    }.disabled(model.loadedOffset + 40 >= model.page.total || model.loading)
+                }
+                .labelStyle(.iconOnly).font(.callout).foregroundStyle(.secondary).padding(10)
+            }
+        }
+        .onChange(of: model.focusSearch, initial: true) { _, value in
+            if value > 0 {
+                searching = true
+                model.focusSearch = 0
+            }
+        }
+    }
+
+    private func nameColumn(_ item: Summary) -> some View {
+        let p = item.project
+        return HStack(spacing: 10) {
+            KindMark(kind: p.kind)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(p.name).fontWeight(.semibold).lineLimit(1)
+                    if p.favorite {
+                        Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption)
+                            .accessibilityLabel("Favorite")
+                    }
+                    if p.priority == .urgent || p.priority == .high {
+                        Image(systemName: "flag.fill")
+                            .foregroundStyle(p.priority == .urgent ? Color.red : Color.orange)
+                            .font(.caption).accessibilityLabel(p.priority.rawValue + " priority")
+                    }
+                }
+                Text(p.next_action ?? p.description ?? "No next action").font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }.padding(.vertical, 9)
+            .help([p.name, p.next_action].compactMap { $0 }.joined(separator: "\n"))
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                HStack(spacing: 6) {
+                    if model.loading, !model.page.items.isEmpty {
+                        ProgressView().controlSize(.small).accessibilityLabel("Finding Projects")
+                    } else {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    }
+                    TextField("Search Projects", text: query).textFieldStyle(.plain).focused($searching)
+                        .accessibilityIdentifier("ProjectSearch")
+                        .onSubmit { Task { await model.openFirstMatch() } }
+                        .onExitCommand {
+                            if model.filters.query.isEmpty {
+                                searching = false
+                            } else {
+                                query.wrappedValue = ""
+                            }
+                        }
+                    if !model.filters.query.isEmpty {
+                        Button("Clear Search", systemImage: "xmark.circle.fill") { query.wrappedValue = "" }
+                            .buttonStyle(.plain).labelStyle(.iconOnly)
+                    }
+                }
+                .padding(7).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(
+                    searching ? Color.accentColor : .clear,
+                    lineWidth: 2
+                ))
+                Button(
+                    "Filters",
+                    systemImage: narrowed ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
+                ) { showFilters.toggle() }
+                    .labelStyle(.iconOnly).help("Filters").popover(isPresented: $showFilters) { FiltersPopover() }
+                Menu {
+                    ForEach(ProjectOrder.allCases, id: \.self) { key in
+                        Button {
+                            model.order = key
+                            model.loadList(reset: true)
+                        } label: {
+                            if key == model.order {
+                                Label(key.title, systemImage: "checkmark")
+                            } else { Text(key.title) }
+                        }
+                    }
+                    Divider()
+                    Button(model.descending ? "Sort Ascending" : "Sort Descending") {
+                        model.descending.toggle()
+                        model.loadList(reset: true)
+                    }
+                } label: { Label("Sort", systemImage: model.descending ? "arrow.down" : "arrow.up") }
+                    .labelStyle(.iconOnly).fixedSize().help("Sort Projects · " + model.order.title)
+            }
+            HStack {
+                Toggle("Search Notes & Prompts", isOn: Binding(get: { model.filters[flag: "deep"] }, set: {
+                    model.filters[flag: "deep"] = $0
+                    model.loadList(reset: true)
+                })).font(.callout)
+                Spacer()
+                Button("Save View…") {
+                    model.edit(Draft(.filters, initial: ["filters": .object(model.filters.fields)]))
+                }.buttonStyle(.link)
+            }
+            if hasChips {
+                HStack {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            if model.destination == .archive && model.filters[flag: "favorite"] {
+                                Button("Favorites", systemImage: "xmark") {
+                                    model.filters[flag: "favorite"] = false
+                                    model.loadList(reset: true)
+                                }.controlSize(.small)
+                            }
+                            ForEach(WorkspaceOptions.dimensions, id: \.0) { key, title in
+                                ForEach(model.filters[key], id: \.self) { value in
+                                    Button(title + " · " + value, systemImage: "xmark") {
+                                        model.filters.toggle(key, value)
+                                        model.loadList(reset: true)
+                                    }.controlSize(.small)
+                                }
+                            }
+                        }
+                    }.scrollIndicators(.hidden)
+                    Button("Clear All") { model.navigate(model.destination) }.buttonStyle(.link)
+                }
+            }
+        }.padding(14)
+    }
+}
+
+private struct FiltersPopover: View {
+    @Environment(Workspace.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var term = ""
+
+    private var search: String {
+        term.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var showsScope: Bool {
+        search.isEmpty || "Workspace Archived Favorites".localizedCaseInsensitiveContains(search)
+    }
+
+    private var groups: [(String, String, [String])] {
+        WorkspaceOptions.dimensions.compactMap { key, label in
+            let items = uniqueLabels(model.options.values(key) + model.filters[key])
+                .filter { search.isEmpty || (label + " " + $0).localizedCaseInsensitiveContains(search) }
+            return items.isEmpty ? nil : (key, label, items)
+        }
+    }
+
+    private func scope(_ key: String) -> Binding<Bool> {
+        Binding(get: { model.filters[flag: key] }, set: { flag in
+            var filters = model.filters
+            filters[flag: key] = flag
+            model.navigate(
+                filters[flag: "archived"] ? .archive : filters[flag: "favorite"] ? .favorites : .projects,
+                saved: filters
+            )
+        })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Filter Projects").font(.headline)
+            TextField("Find a filter", text: $term).textFieldStyle(.roundedBorder)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 7) {
+                    let visible = groups
+                    if !showsScope && visible.isEmpty {
+                        Text("No matching filters.").foregroundStyle(.secondary).padding(.top, 12)
+                        Button("Clear Search") { term = "" }.buttonStyle(.link)
+                    }
+                    if showsScope {
+                        Text("Workspace").font(.headline).padding(.top, 8)
+                        Toggle("Archived", isOn: scope("archived"))
+                        Toggle("Favorites", isOn: scope("favorite"))
+                    }
+                    ForEach(visible, id: \.0) { key, label, items in
+                        Text(label).font(.headline).padding(.top, 8)
+                        ForEach(items, id: \.self) { value in
+                            Toggle(value, isOn: Binding(
+                                get: { model.filters.includes(key, value) },
+                                set: { _ in
+                                    model.filters.toggle(key, value)
+                                    model.loadList(reset: true)
+                                }
+                            )).lineLimit(2).help(value)
+                        }
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Button("Clear All") {
+                    term = ""
+                    model.navigate(.projects)
+                }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }.frame(width: 265, height: 410).padding(16)
+    }
+}
+
+private struct PublishingQueue: View {
+    @Environment(Workspace.self) private var model
+
+    private var items: [QueueItem] {
+        model.queue
+            .filter {
+                (model.queueChannel.isEmpty || $0.release.channel.lowercased() == model.queueChannel
+                    .lowercased()) &&
+                    (model.queueVisibility.isEmpty || $0.release.visibility.rawValue == model.queueVisibility)
+            }
+    }
+
+    private var channels: [String] {
+        uniqueLabels([model.queueChannel] + model.queue.map(\.release.channel))
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(spacing: 0) {
+            HStack {
+                Picker("Channel", selection: $model.queueChannel) {
+                    Text("All Channels").tag("")
+                    ForEach(channels, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Visibility", selection: $model.queueVisibility) {
+                    Text("Any Visibility").tag("")
+                    ForEach(Visibility.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                if !model.queueChannel.isEmpty || !model.queueVisibility.isEmpty {
+                    Button("Clear") {
+                        model.queueChannel = ""
+                        model.queueVisibility = ""
+                    }
+                }
+            }.labelsHidden().padding(14)
+            Divider()
+            if model.refreshing && model.queue.isEmpty {
+                ProgressView("Loading Releases…").frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity
+                )
+            } else if items.isEmpty {
+                ContentUnavailableView("No Releases", systemImage: "paperplane",
+                                       description: Text("Add releases inside a project or change the filters."))
+            } else {
+                List {
+                    ForEach(ReleaseState.allCases, id: \.self) { state in
+                        let group = items.filter { $0.release.state == state }
+                        if !group.isEmpty {
+                            Section {
+                                ForEach(group) { ReleaseRow(item: $0).listRowSeparator(.hidden) }
+                            } header: {
+                                HStack {
+                                    StatusLabel(value: state.rawValue)
+                                    Text(String(group.count)).foregroundStyle(.secondary).monospacedDigit()
+                                }.padding(.vertical, 4)
+                            }
+                        }
+                    }
+                }.listStyle(.inset)
+            }
+        }
+    }
+}
+
+struct ReleaseRow: View {
+    @Environment(Workspace.self) private var model
+    @State private var hovering = false
+    let item: QueueItem
+    var scheduled = false
+    private var release: Release {
+        item.release
+    }
+
+    private var selected: Bool {
+        model.selectedRelease == item.id
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button {
+                model.select(release.project_id, release: item.id)
+            } label: {
+                HStack(spacing: 11) {
+                    if scheduled {
+                        CalendarMark(day: release.displayDate)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text([release.label, release.format].compactMap { $0 }.joined(separator: " · "))
+                            .fontWeight(.semibold).lineLimit(1)
+                        Text(item.projectName).foregroundStyle(.secondary).font(.callout).lineLimit(1)
+                        HStack(spacing: 8) {
+                            if scheduled {
+                                StatusLabel(value: release.state.rawValue)
+                            }
+                            Text(scheduled ? release.channel : release.channel + " · " + release.visibility
+                                .rawValue)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            if release.isUpcoming, let date = release.planned_date, date < Day.string() {
+                                Text("Overdue").font(.caption).foregroundStyle(.orange)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    if scheduled {
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(Day.label(release.displayDate)).foregroundStyle(.secondary)
+                            .font(.callout).monospacedDigit().lineLimit(1)
+                    }
+                }.padding(.vertical, 11).padding(.horizontal, 8).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityIdentifier("Release-" + item.id.uuidString)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help([item.projectName, release.label, release.channel, Day.label(release.displayDate)]
+                    .joined(separator: " · "))
+            if !scheduled {
+                Button("Edit Release…", systemImage: "pencil") { edit() }
+                    .buttonStyle(.borderless).labelStyle(.iconOnly)
+                    .help(editLabel).accessibilityLabel(editLabel).padding(.trailing, 8)
+            }
+        }
+        .background(
+            selected ? Color.accentColor.opacity(0.14) : hovering ? Color.secondary.opacity(0.075) : .clear,
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Edit Release…", systemImage: "pencil") { edit() }
+            if let url = webURL(item.resolvedURL) {
+                Link("Open Release", destination: url)
+            }
+        }
+    }
+
+    private var editLabel: String {
+        "Edit Release · " + [release.label, release.format, item.projectName]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func edit() {
+        var draft = Draft(release)
+        draft.contextName = item.projectName
+        model.edit(draft)
+    }
+}
+
+private struct CalendarMark: View {
+    let day: String?
+
+    var body: some View {
+        VStack(spacing: 1) {
+            if let day, let date = Day.date(day) {
+                Text(date.formatted(.dateTime.month(.abbreviated))).font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text(date.formatted(.dateTime.day())).font(.title3.weight(.semibold)).monospacedDigit()
+                if !Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) {
+                    Text(date.formatted(.dateTime.year())).font(.caption2).foregroundStyle(.secondary)
+                }
+            } else {
+                Image(systemName: "calendar").foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 4).frame(width: 43).frame(minHeight: 43)
+            .background(day == Day.string() ? Color.indigo.opacity(0.11) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(.separator))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Day.label(day))
+    }
+}

@@ -1,0 +1,346 @@
+.detail {
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+}
+/* Keep the list mounted while reading a long note, preserving its scroll position. */
+@media (min-width: 900px) {
+  .panes:has(.project-view.expanded) .library {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .detail:has(.project-view.expanded) {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border-left: none;
+  }
+  .project-view.expanded {
+    max-width: 920px;
+    margin: auto;
+  }
+}
+.project-view {
+  --pad: clamp(18px, 5.5cqi, 32px);
+}
+.pane-bar {
+  padding-inline: var(--pad);
+}
+.pane-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 575;
+  font-size: 14px;
+}
+.pane-heading {
+  margin-left: -7px;
+}
+.pane-heading svg {
+  color: var(--muted);
+}
+.project-heading {
+  padding: 23px var(--pad) 18px;
+  display: grid;
+  gap: 12px;
+}
+.title-line {
+  align-items: flex-start;
+}
+.title-line h2 {
+  padding-top: 1px;
+}
+.title-line button.quiet {
+  padding-inline: 0;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.project-heading h2 {
+  font-size: 23px;
+  letter-spacing: -0.68px;
+}
+.copy-bar {
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.copy-bar button {
+  flex: 1;
+  min-height: 36px;
+}
+.tabs {
+  display: flex;
+  gap: clamp(12px, 3cqi, 20px);
+  justify-content: space-between;
+  padding-inline: var(--pad);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 70px;
+  z-index: 2;
+  background: var(--paper);
+}
+.tabs button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  border-radius: 0;
+  padding: 10px 0 12px;
+  font-size: 13px;
+  font-weight: 520;
+}
+.tabs button:hover {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--stroke);
+}
+.tabs button[aria-current] {
+  color: var(--accent-ink);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
+.tabs .more-tabs {
+  display: none;
+}
+.section-menu {
+  display: grid;
+  padding: 5px;
+  min-width: 174px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  z-index: 11;
+}
+.section-menu button {
+  justify-content: space-between;
+  border: none;
+  background: none;
+}
+.section-menu.view-menu {
+  z-index: 55;
+}
+.section-menu button:hover,
+.section-menu button[aria-current] {
+  background: var(--soft);
+  color: var(--accent-ink);
+}
+@container (max-width: 635px) {
+  .tabs .wide-tab {
+    display: none;
+  }
+  .tabs .more-tabs {
+    display: inline-flex;
+    gap: 3px;
+    min-width: 0;
+  }
+  .more-tabs span {
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}
+.detail-content {
+  padding: 20px var(--pad) 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.next-action {
+  padding: 12px 15px 16px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--paper));
+  border-radius: 10px;
+}
+.next-action h3 {
+  color: var(--accent-ink);
+  font-size: 12.5px;
+}
+.next-action p {
+  white-space: pre-wrap;
+  font-size: 15px;
+  line-height: 1.5;
+  margin-top: 6px;
+  font-weight: 490;
+  color: var(--ink);
+}
+.block + .block {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.block-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.block-title h3 {
+  font-size: 15px;
+  letter-spacing: -0.27px;
+}
+.resource {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 18px minmax(92px, 1fr) minmax(0, 1.5fr);
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.resource svg {
+  color: var(--muted);
+}
+.resource > :last-child {
+  justify-self: end;
+  text-align: right;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry.release-entry.highlighted {
+  padding: 14px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+  border-radius: 11px;
+  box-shadow: inset 3px 0 var(--accent);
+  border: 0;
+}
+.entry.release-entry.highlighted:focus {
+  outline: none;
+}
+.entry + .entry {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.entry header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: flex-start;
+}
+.entry header small {
+  display: block;
+  margin-top: 3px;
+}
+.entry header > div:first-child {
+  min-width: 0;
+}
+.entry p:not(.markdown p) {
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 540;
+}
+.flag svg {
+  width: 13px;
+  height: 13px;
+}
+pre,
+.code,
+code {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12.5px;
+}
+pre {
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 13px;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.markdown :not(pre) > code {
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.markdown p {
+  color: var(--text);
+}
+.markdown {
+  line-height: 1.65;
+  overflow: auto;
+  max-height: 500px;
+}
+.markdown > * + * {
+  margin-top: 0.7em;
+}
+.markdown ul,
+.markdown ol {
+  list-style: revert;
+  padding-left: 22px;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+}
+.markdown :is(h1, h2, h3, h4) {
+  font-size: 15px;
+  font-weight: 620;
+}
+.markdown td,
+.markdown th {
+  border: 1px solid var(--line);
+  padding: 5px 8px;
+}
+.markdown input {
+  display: inline;
+}
+.facts {
+  margin-top: 12px;
+}
+.facts > div,
+.conflict dl > div {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 13px;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.resource > a {
+  justify-content: flex-end;
+  max-width: 100%;
+  min-width: 0;
+}
+.project-heading small {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.settings {
+  max-width: 860px;
+}
+.settings section {
+  display: grid;
+  gap: 14px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings strong {
+  min-width: 0;
+}
+.settings .segments {
+  width: fit-content;
+}

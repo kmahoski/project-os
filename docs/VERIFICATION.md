@@ -1,0 +1,75 @@
+# Verification
+
+Use the [local setup](SETUP.md) and synthetic identities only. Run commands from the workspace root. The shared scheme uses a separate test host for Xcode and command-line tests. Stop Next before a production build. These tests never use a hosted Supabase project. Use [the changelog](../CHANGELOG.md) for release history.
+
+## Complete Pass
+
+On the development Mac, install Google Chrome and the PostgreSQL 17 command-line tools including `pg_dump`, `createdb` and `pg_restore`. Install dependencies with the pinned pnpm version. Keep the local stack running for the suite.
+
+```sh
+bash scripts/check-disk.sh && pnpm install --frozen-lockfile
+bash scripts/check-disk.sh && pnpm db:start
+pnpm verify
+```
+
+The runner checks available disk space before large tasks. The default reserve is 35 GiB. Use `PROJECT_OS_MIN_FREE_GIB` to choose a different reserve for your environment. `pnpm db:seed` is needed for the persistent local demo accounts only. The automated API, Swift and browser suites create and dispose of their own test identities. For an already installed Playwright Chromium, set `PROJECT_OS_CHROMIUM=bundled`. Chrome runs the complete suite, including the native exchange and the real clipboard.
+
+The Testing configuration builds Project OS Tests in `build/DerivedData/Build/Products/Testing` with the local configuration and an independent app identity. The test host has no automatic desktop session. A regression test checks its bundle ID and display name. When the Debug executable from this workspace is running, the verifier checks its existing signature in place and rebuilds the current source in Testing and Release. Close it first to include a fresh Debug build. `pnpm mac:build` builds the normal desktop app. Do not redirect Xcode’s Debug products directory, since its build system can remove the previous product as stale.
+
+| Area | Individual commands and coverage |
+| --- | --- |
+| Schema | `pnpm exec supabase config validate`, `pnpm types:check`, `bash scripts/sql-unit.sh types --check`. Compare the migrated catalog and invoker view columns to checked-in client types. |
+| SQL | `pnpm test:sql`. Starts an empty, socket-only PostgreSQL 17 cluster, applies all migrations, runs assertions in a transaction, removes that temporary cluster. Auth claim helpers substitute for the gateway only in this isolated test. |
+| Recovery | `pnpm test:restore`. Dumps a new synthetic database, restores it into a second fresh database, compares every exported business field and checks receipts, foreign references and owner isolation. |
+| Supabase | `pnpm db:test`. Real local Auth and Data API. Anonymous and two-account access over all seven views, write and read functions, forged ownership, foreign references, simultaneous edits, concurrent prompt saves, 1,006 matching projects paged and 1,007 exported. |
+| Web | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. No migration in any build. |
+| Native | `pnpm test:contract`, `bash scripts/check-native-source.sh`, `pnpm mac:build`, `pnpm mac:release:check`, `pnpm mac:test`. Swift contract, Debug signature check in the full runner, unsigned Release compilation, functional and layout tests. Xcode alone skips tests needing injected accounts. |
+| Development browser | `pnpm test:e2e` starts or reuses the loopback dev server on 3000. Use this only with this workspace's dev server. |
+| Production browser | After `pnpm build` run `PROJECT_OS_E2E_PRODUCTION=1 pnpm test:e2e`. Playwright starts and stops `next start` on port 3001 with the local Supabase configuration. |
+
+The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 20 states including sign-in, populated workspaces, the phone handoff and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
+
+## Additional Browser Engines
+
+Run these after a successful production build with the same local configuration. Install the two Playwright engines in an isolated ignored directory. Keep the browser runs sequential. The exchange scenario uses Chrome's clipboard permissions and stays in the primary suite.
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/build/test-browsers"
+bash scripts/check-disk.sh && pnpm --filter @project-os/web exec playwright install firefox webkit
+bash scripts/check-disk.sh && PROJECT_OS_E2E_PRODUCTION=1 PROJECT_OS_BROWSER=firefox pnpm test:e2e --grep-invert @smoke
+bash scripts/check-disk.sh && PROJECT_OS_E2E_PRODUCTION=1 PROJECT_OS_BROWSER=webkit pnpm test:e2e --grep-invert @smoke
+unset PLAYWRIGHT_BROWSERS_PATH
+```
+
+Run the primary suite with `PROJECT_OS_REVIEW=1` for images. Omit that setting for the extra engines to retain the same Chrome review set.
+
+## Two-Client Smoke Test
+
+```sh
+pnpm test:smoke
+```
+
+This real browser → SwiftUI test host → browser run uses a new local identity. Chrome creates a name-only draft and stores the first exact Unicode fixture and a named search. The browser uses UTC+14. The Xcode test host signs in via the Swift SDK, reads the same UUID and day, checks the saved filter and appends version two. It saves two AI tools, Xcode, technologies, a next action, an original chat and a note. It verifies restoration and signs out. The browser refreshes, checks the fields, restores version one as version three and compares the actual browser clipboard. It confirms opt-in handoff sections, export, sign-out and the protected direct URL. A skipped Xcode test fails this proof.
+
+For a manual repeat, use `studio@example.test` on both devices and a new fictional name. Open `.env.test.local` privately for its password.
+
+1. In the browser press **⌘K** or **Ctrl+K**, choose **New Project** and enter a name. Record the displayed calendar date and UUID in the detail URL. Save a multiline prompt with a code fence and Unicode.
+2. Stop the web server with **Control-C**. In the Mac app press **⌘F**, select the project, then edit Overview, Organization and Tools & Stack before saving. Add an original conversation, a dated note, and a second prompt. Closing and reopening the Mac app should restore your signed-in account.
+3. Restart `pnpm dev`, reload the original route and verify every edit. In Prompts restore the first version. Check the exact text with **Copy Prompt**, including leading spaces and the final newline. In **Copy Handoff**, verify that notes, prompt and URLs are absent initially. Select each explicitly. Edit before copying.
+4. On two tabs edit the same next action. Save the first. The second should retain its text and show current server values. Try merge and explicit reload separately. Use browser offline mode to test retry. Sign out and verify protected URLs show Sign In.
+5. In Projects combine a status, a technology and multiple tools. Check that selected tools match as alternatives. Save and open the search from the other client. Search an unusual word occurring only inside a note. Toggle deep search and confirm the result changes.
+6. Add private and public repositories to a research project. Add a GitHub release referencing the companion without duplicating its URL. Only the Live Public release contributes to the public count. Add a book with Kindle, paperback and hardcover dates, no technical fields, and different release states. Archive, check the queue, then restore. All three records should return unchanged.
+7. Open the same dated note in two windows. Change the text in one, delete the note from the other, then refocus the first. Choose **Use as New Note**. Verify the date and text, then save. Confirm the note has a new UUID and revision one in the web export. Try the same with a repository after choosing a different primary. The new primary should stay in place.
+
+## Native Folders and Layout
+
+- Use a disposable folder containing a harmless text file. From Resume choose **Link Folder**, quit and reopen, then try **Copy Path**, **Reveal in Finder** and **Open in VS Code**. Move the folder, refresh and confirm the bookmark follows or offers relinking. Make the destination unavailable and check the message. Relink, unlink and verify the file is still present.
+- Check the authenticated JSON export for the unique test folder name, path and bookmark data without printing the export. Use a fresh macOS account or second Mac with the same backend identity to test a genuinely separate installation. Automated tests use fresh preference suites and different scope keys. They also create a real security-scoped bookmark, move the temporary directory, handle a missing directory, relink and check that unlinking leaves a file untouched. The missing-editor test supplies an empty lookup result to avoid modifying installed apps.
+- The hosted sidebar test sends Up and Down directly to its own AppKit table in the test window. The search test uses its own field editor to check Down, Return and Escape. Neither test needs system-wide input access. Verify these interactions with VoiceOver on a live Mac when available.
+- Exercise **Window → Workspace Size → Compact** and **Standard**, both themes, long names, search, keyboard capture, unsaved edits and activation. `pnpm mac:review --interactive` opens the real root view in a separate 740-point XCTest window with temporary seeded data. Add `--wide` for a 1,240-point window. Click the Projects column headers and confirm the sort menu reflects the field and direction. Select a project, move between rows with the arrow keys and verify Resume follows the selection. Close the review window with **⌘W**. It times out after five minutes. The app-level menu and Settings scene belong to the normal standalone app.
+- `pnpm mac:review` exports the native test's AppKit renders using the JSON fixtures, including light/dark layouts, formatted notes and sheets. Each host window must have the requested width and height. Cached rendering may omit system vibrancy or selection materials. Check live windows as well.
+- Use `PROJECT_OS_REVIEW=1 pnpm verify` to retain the latest review images. Web coverage includes 320, 390, 768, 899, 900, 1,024, 1,440 and 1,920 CSS pixels. Check list scroll, selection, focus, long names, keyboard command navigation and phone dialogs.
+
+## Artifacts and Maintenance
+
+Build products reuse `build/DerivedData`. Xcode tests replace `build/latest-ProjectOS-macOS.xcresult`. Playwright owns `build/playwright`. Review exports replace `build/review/web` and `build/review/mac`. Keep these paths ignored. Before another large run remove only superseded outputs you generated. Never remove a user data store. For optional native formatting run `swiftformat --lint apps/macos/ProjectOS apps/macos/ProjectOSTests --cache ignore`. Regenerate the Xcode project with `pnpm mac:generate` after changing the target layout. Check the shared scheme and SwiftPM lock after regeneration.

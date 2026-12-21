@@ -1,0 +1,75 @@
+"use client";
+import { createBrowserClient } from "@supabase/ssr";
+import { configuration } from "./config";
+import type { Database, Json, PromptVersion } from "./database";
+import type { Detail, Filters, Page, QueueItem, WorkspaceOptions, Write } from "./domain";
+
+export function browser() {
+  const env = configuration();
+  if (!env) throw new Error("Missing Supabase configuration");
+  return createBrowserClient<Database>(env.url, env.key, {
+    cookieOptions: env.cookieOptions,
+    auth: { detectSessionInUrl: false },
+    global: { fetch: (url, init) => fetch(url, { ...init, cache: "no-store" }) },
+  });
+}
+
+export class DataError extends Error {
+  constructor(public code: string) {
+    super(
+      (
+        {
+          PT409: "This record changed elsewhere. Review the current version before saving.",
+          PT404: "This project is no longer available.",
+          PT422: "This looks like an API key or credential. Remove it before saving.",
+          "23503": "Check linked records. Unlink a repository from its releases before removing it.",
+          "23505": "That record already exists. Check the name or refresh.",
+          "23514": "Check the required fields, dates and web addresses.",
+          "23502": "Please complete the required fields.",
+          "42501": "Access denied. Check your session and refresh.",
+          "22023": "This change contains an unsupported value.",
+          PGRST301: "Your session expired. Sign in again.",
+        } as Record<string, string>
+      )[code] ?? "Couldn’t reach your workspace. Check the connection and retry.",
+    );
+  }
+}
+export const explain = (error: unknown) =>
+  error instanceof DataError ? error.message : "The request failed. Check your connection and try again.";
+
+function result<T>({ data, error }: { data: unknown; error: { code: string } | null }) {
+  if (error) throw new DataError(error.code);
+  return data as T;
+}
+
+export const api = {
+  async projects(filters: Filters, sort = "activity", desc = true, offset = 0, limit = 40) {
+    return result<Page>(
+      await browser().rpc("search_projects", {
+        p_filters: filters,
+        p_sort: sort,
+        p_desc: desc,
+        p_offset: offset,
+        p_limit: limit,
+      }),
+    );
+  },
+  async detail(id: string) {
+    return result<Detail | null>(await browser().rpc("project_detail", { p_id: id }));
+  },
+  async prompt(id: string) {
+    return result<PromptVersion>(await browser().from("prompt_versions").select("*").eq("id", id).single());
+  },
+  async options() {
+    return result<WorkspaceOptions>(await browser().rpc("workspace_options", {}));
+  },
+  async queue() {
+    return result<QueueItem[]>(await browser().rpc("release_queue", {}));
+  },
+  async write(change: Write) {
+    return result<string>(await browser().rpc("write_record", change));
+  },
+  async exportAll(signal: AbortSignal) {
+    return result<Json>(await browser().rpc("export_workspace", {}).abortSignal(signal));
+  },
+};

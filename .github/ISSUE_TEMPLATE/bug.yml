@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible problem with fictional data
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Use made-up names and data.
+        For a security or privacy problem, follow the [private reporting instructions](https://github.com/kmahoski/project-os/security/policy).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Web
+        - macOS
+        - Cross-device behavior
+        - Database
+        - Setup or documentation
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Release and environment
+      placeholder: v0.1.0, macOS, browser or Xcode version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with the fictional demo or an empty workspace.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed personal data, links, file paths, credentials and session details.
+          required: true

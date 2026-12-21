@@ -1,0 +1,7 @@
+--min-version 0.63.0
+--swift-version 6.4
+--language-mode 6
+--max-width 115
+--exclude ProjectOS/Database.swift
+--rules blankLineAfterImports,blankLinesAtEndOfScope,blankLinesAtStartOfScope,blankLinesBetweenScopes,braces,consecutiveBlankLines,consecutiveSpaces,indent,linebreakAtEndOfFile,semicolons,spaceAroundBraces,spaceAroundBrackets,spaceAroundComments,spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens,trailingSpace,wrap,wrapArguments,wrapMultilineStatementBraces,wrapIfStatementBodies,wrapLoopBodies,wrapFunctionBodies,wrapPropertyBodies,elseOnSameLine
+--semicolons never

@@ -1,0 +1,13 @@
+{
+  "fill": { "solid": "srgb:0.20784,0.28235,0.60392,1.00000" },
+  "groups": [
+    {
+      "layers": [
+        { "image-name": "Layers.svg", "name": "Layers" }
+      ],
+      "name": "Project OS",
+      "shadow": { "kind": "neutral", "opacity": 0.25 }
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}

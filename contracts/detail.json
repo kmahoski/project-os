@@ -1,0 +1,59 @@
+{
+  "project": {
+    "id": "dc000000-0000-4000-8000-000000000001",
+    "owner_id": "de000000-0000-4000-8000-000000000001",
+    "name": "Paper Atlas",
+    "description": "Map a small reading collection.",
+    "kind": "Research",
+    "client": null,
+    "status": "In Progress",
+    "priority": "High",
+    "favorite": true,
+    "project_date": "2024-02-29",
+    "next_action": "Write the baseline.",
+    "target_date": null,
+    "categories": ["MSc"],
+    "tags": ["Graphs"],
+    "structure": "Monorepo",
+    "platforms": ["Web","macOS"],
+    "ai_tools": ["Codex CLI","Claude Code"],
+    "models": [],
+    "ides": ["Xcode"],
+    "stack": ["C++","Next.js",".NET","C#"],
+    "archived_at": null,
+    "revision": 4,
+    "created_at": "2024-02-29T23:30:00.123456+00:00",
+    "updated_at": "2024-03-01T00:05:00Z",
+    "last_activity_at": "2024-03-02T01:30:44.000Z"
+  },
+  "notes": [{
+    "id":"dc000000-0000-4000-8000-000000000002","owner_id":"de000000-0000-4000-8000-000000000001",
+    "project_id":"dc000000-0000-4000-8000-000000000001",
+    "title":null,"body":"Private finding\n\n```swift\nlet π = 3.14\n```\n","note_date":"2024-03-01",
+    "created_at":"2024-03-01T00:05:00Z","updated_at":"2024-03-01T00:05:00Z","revision":1
+  }],
+  "prompts": [{
+    "id":"dc000000-0000-4000-8000-000000000003","owner_id":"de000000-0000-4000-8000-000000000001",
+    "project_id":"dc000000-0000-4000-8000-000000000001","version":1,
+    "summary":null,"tool":"ChatGPT","created_at":"2024-03-01T00:05:00Z"
+  }],
+  "links": [{
+    "id":"dc000000-0000-4000-8000-000000000004","owner_id":"de000000-0000-4000-8000-000000000001",
+    "project_id":"dc000000-0000-4000-8000-000000000001","kind":"Conversation","original":true,
+    "label":"Outline","url":"https://example.org/chat","revision":1,
+    "created_at":"2024-03-01T00:05:00Z","updated_at":"2024-03-01T00:05:00Z"
+  }],
+  "repositories": [{
+    "id":"dc000000-0000-4000-8000-000000000005","owner_id":"de000000-0000-4000-8000-000000000001",
+    "project_id":"dc000000-0000-4000-8000-000000000001","label":"Source","url":"https://example.org/code",
+    "visibility":"Private","default_branch":null,"is_primary":true,"revision":1,
+    "created_at":"2024-03-01T00:05:00Z","updated_at":"2024-03-01T00:05:00Z"
+  }],
+  "releases": [{
+    "id":"dc000000-0000-4000-8000-000000000006","owner_id":"de000000-0000-4000-8000-000000000001",
+    "project_id":"dc000000-0000-4000-8000-000000000001","channel":"GitHub","label":"Review Build",
+    "format":"Preview","visibility":"Private","state":"Ready","planned_date":"2024-03-10",
+    "actual_date":null,"version":"1.2","url":null,"repository_id":"dc000000-0000-4000-8000-000000000005",
+    "revision":1,"created_at":"2024-03-01T00:05:00Z","updated_at":"2024-03-01T00:05:00Z"
+  }]
+}

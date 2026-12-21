@@ -1,0 +1,228 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronRight,
+  Clock3,
+  CornerDownRight,
+  FolderPlus,
+  Plus,
+  Star,
+} from "lucide-react";
+import { api, explain } from "@/lib/client";
+import {
+  dateLabel,
+  homeProjects,
+  plannedLabel,
+  today,
+  upcoming,
+  type QueueItem,
+  type Summary,
+} from "@/lib/domain";
+import { Activity, Empty, KindIcon, Notice, Pending, Status, opensDialog } from "./ui";
+import { useQueue, type Selection } from "./library";
+
+type Props = Selection & {
+  navigate: (page: "projects" | "favorites" | "queue") => void;
+  capture: () => void;
+};
+
+function ContinueProject({ item, selected, select }: Selection & { item: Summary }) {
+  return (
+    <button
+      className="home-row continue-project"
+      data-project={item.id}
+      aria-pressed={selected === item.id}
+      onClick={() => select(item.id)}
+    >
+      <span className="continue-top">
+        <KindIcon kind={item.kind} />
+        <span className="row-main">
+          <strong>{item.name}</strong>
+          <span className="continue-meta">
+            <Status value={item.status} />
+            {item.kind && <span className="truncate">{item.kind}</span>}
+            {item.favorite && <Star className="favorite" aria-label="Favorite" />}
+          </span>
+        </span>
+        <Activity timestamp={item.last_activity_at} />
+      </span>
+      <span className="continue-body">
+        <span className="next-label">
+          <CornerDownRight /> Next Action
+        </span>
+        <span className="line-clamp-3">
+          {item.next_action ?? "Choose your next step when you open this project."}
+        </span>
+      </span>
+      <span className="continue-bottom">
+        <span className="resume-link">
+          Resume Project <ArrowRight />
+        </span>
+        {item.target_date && <small>Target · {plannedLabel(item.target_date)}</small>}
+      </span>
+    </button>
+  );
+}
+
+function HomeRow({ item, selected, select }: Selection & { item: Summary }) {
+  return (
+    <button
+      className="home-row"
+      data-project={item.id}
+      aria-pressed={selected === item.id}
+      onClick={() => select(item.id)}
+    >
+      <KindIcon kind={item.kind} />
+      <span className="row-main">
+        <strong title={item.name}>{item.name}</strong>
+        <span>{item.next_action ?? item.description ?? "No next action"}</span>
+      </span>
+      <span className="home-meta">
+        <Status value={item.status} />
+        <Activity timestamp={item.last_activity_at} />
+      </span>
+      <ChevronRight className="trail" />
+    </button>
+  );
+}
+
+function ScheduledRelease({ item, selectedRelease, selectRelease }: Selection & { item: QueueItem }) {
+  const date = item.planned_date;
+  const day = today();
+  const overdue = !!date && date < day;
+  const [month, number] = dateLabel(date, false).split(" ");
+  return (
+    <button
+      className="scheduled-release"
+      aria-pressed={selectedRelease === item.id}
+      data-project={item.project_id}
+      data-release={item.id}
+      onClick={() => selectRelease(item)}
+    >
+      <span className={"calendar-tile" + (date === day ? " due" : "")} title={dateLabel(date)}>
+        {date ? (
+          <>
+            <span>{month}</span>
+            <strong>{number}</strong>
+            {date.slice(0, 4) !== day.slice(0, 4) && <span>{date.slice(0, 4)}</span>}
+          </>
+        ) : (
+          <>
+            <CalendarDays />
+            <span className="sr-only">Undated</span>
+          </>
+        )}
+      </span>
+      <span className="row-main">
+        <strong>
+          {item.label}
+          {item.format && " · " + item.format}
+        </strong>
+        <span>{item.project_name}</span>
+        <span className="schedule-meta">
+          <Status value={item.state} />
+          <span className="truncate">{item.channel}</span>
+          {overdue && <span className="amber">Overdue</span>}
+        </span>
+      </span>
+      <ChevronRight className="trail" />
+    </button>
+  );
+}
+
+export function Home({ navigate, capture, ...selection }: Props) {
+  const favorites = useQuery({
+    queryKey: ["home", "favorites"],
+    queryFn: () => api.projects({ favorite: true }, "activity", true, 0, 5),
+  });
+  const recent = useQuery({
+    queryKey: ["home", "recent"],
+    queryFn: () => api.projects({}, "activity", true, 0, 8),
+  });
+  const queue = useQueue();
+  const soon = upcoming(queue.data ?? []).slice(0, 5);
+  if (recent.isPending) return <Pending />;
+  if (!recent.data) return <Notice retry={() => void recent.refetch()}>{explain(recent.error)}</Notice>;
+  const { featured, starred, others } = homeProjects(recent.data.items, favorites.data?.items ?? []);
+  if (!featured)
+    return (
+      <Empty
+        icon={FolderPlus}
+        title="Start Your Workspace"
+        body="Capture a project with just a name. Add the next step, your original conversation or a prompt when you’re ready."
+        action={
+          <button {...opensDialog} className="primary" onClick={capture}>
+            <Plus /> New Project
+          </button>
+        }
+      />
+    );
+
+  return (
+    <div className="home">
+      <div className="home-projects">
+        <ContinueProject item={featured} {...selection} />
+        {(!favorites.data || starred.length > 0 || !featured.favorite) && (
+          <section className="home-stars">
+            <header className="group">
+              <h2>
+                <Star /> Favorites
+              </h2>
+              <button className="quiet" onClick={() => navigate("favorites")}>
+                View All <ArrowRight />
+              </button>
+            </header>
+            {favorites.isPending ? (
+              <Pending />
+            ) : !favorites.data ? (
+              <Notice retry={() => void favorites.refetch()}>Couldn’t load favorites.</Notice>
+            ) : starred.length ? (
+              starred.map((p) => <HomeRow key={p.id} item={p} {...selection} />)
+            ) : (
+              <p className="home-hint">Star a project to keep it here.</p>
+            )}
+          </section>
+        )}
+        {others.length > 0 && (
+          <section>
+            <header className="group">
+              <h2>
+                <Clock3 /> Recently Active
+              </h2>
+              <button className="quiet" onClick={() => navigate("projects")}>
+                All Projects <ArrowRight />
+              </button>
+            </header>
+            {others.map((p) => (
+              <HomeRow key={p.id} item={p} {...selection} />
+            ))}
+          </section>
+        )}
+      </div>
+      <section className="schedule">
+        <header className="group">
+          <h2>
+            <CalendarDays /> Upcoming Releases
+          </h2>
+          <button className="quiet" onClick={() => navigate("queue")}>
+            Open Queue <ArrowRight />
+          </button>
+        </header>
+        {queue.isPending ? (
+          <Pending title="Loading Releases" />
+        ) : !queue.data ? (
+          <Notice retry={() => void queue.refetch()}>Couldn’t load releases.</Notice>
+        ) : soon.length ? (
+          soon.map((item) => <ScheduledRelease item={item} key={item.id} {...selection} />)
+        ) : (
+          <p className="home-hint">
+            Planned and ready releases will appear here. Add one from a project’s Releases section.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

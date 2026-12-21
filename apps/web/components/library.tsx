@@ -1,0 +1,620 @@
+"use client";
+import * as Popover from "@radix-ui/react-popover";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import {
+  Flag,
+  Pencil,
+  ArrowDown,
+  ArrowUp,
+  BookmarkPlus,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ListFilter,
+  Plus,
+  Send,
+  Search,
+  SearchX,
+  Star,
+  X,
+} from "lucide-react";
+import { api, explain } from "@/lib/client";
+import {
+  dimensions,
+  plannedLabel,
+  today,
+  publication,
+  dateLabel,
+  suggestions,
+  toggleValue,
+  unique,
+  type Dimension,
+  type Filters,
+  type QueueItem,
+  type WorkspaceOptions,
+} from "@/lib/domain";
+import { release_state, visibility } from "@/lib/database";
+import {
+  Activity,
+  Empty,
+  External,
+  IconButton,
+  KindIcon,
+  Notice,
+  Pending,
+  Status,
+  opensDialog,
+} from "./ui";
+
+export type Selection = {
+  selected?: string;
+  selectedRelease?: string;
+  select: (id: string) => void;
+  selectRelease: (item: QueueItem) => void;
+  editRelease: (item: QueueItem) => void;
+};
+
+export function useQueue() {
+  return useQuery({ queryKey: ["queue"], queryFn: api.queue });
+}
+
+function QueueRow({ item, selectedRelease, selectRelease, editRelease }: Selection & { item: QueueItem }) {
+  const finished = item.state === "Live" || item.state === "Retired";
+  const date = finished ? (item.actual_date ?? item.planned_date) : item.planned_date;
+  const overdue = !finished && !!date && date < today();
+  return (
+    <div className={"queue-row " + (selectedRelease === item.id ? "selected" : "")}>
+      <button
+        className="release-open"
+        data-project={item.project_id}
+        data-release={item.id}
+        aria-pressed={selectedRelease === item.id}
+        onClick={() => selectRelease(item)}
+      >
+        <span
+          className={"release-date" + (overdue ? " amber" : "")}
+          title={
+            date ? (finished && item.actual_date ? "Released " : "Planned ") + dateLabel(date) : "Undated"
+          }
+        >
+          <CalendarDays />
+          <span>
+            {plannedLabel(date)}
+            {overdue && <small>Overdue</small>}
+          </span>
+        </span>
+        <span className="row-main">
+          <strong>
+            {item.label}
+            {item.format && " · " + item.format}
+          </strong>
+          <span>{item.project_name}</span>
+        </span>
+        <span className="queue-channel">
+          <span className="truncate" title={item.channel}>
+            {item.channel}
+          </span>
+          <small>{item.visibility}</small>
+        </span>
+        <ChevronRight className="trail" />
+      </button>
+      <div className="queue-actions">
+        {item.resolved_url && (
+          <External url={item.resolved_url}>
+            <span className="sr-only">Open {item.label}</span>
+          </External>
+        )}
+        <IconButton
+          {...opensDialog}
+          title={["Edit Release", item.label, item.format, item.project_name].filter(Boolean).join(" · ")}
+          icon={Pencil}
+          onClick={() => editRelease(item)}
+        />
+      </div>
+    </div>
+  );
+}
+
+const keys = Object.keys(dimensions) as Dimension[];
+type FilterProps = { filters: Filters; change: (filters: Filters) => void; options?: WorkspaceOptions };
+function FilterMenu({ filters, change, options }: FilterProps) {
+  const [search, setSearch] = useState("");
+  const count = keys.reduce((n, k) => n + (filters[k]?.length ?? 0), 0);
+  const term = search.trim().toLowerCase();
+  const workspace = "workspace archived favorites".includes(term);
+  const groups = keys
+    .map((k) => ({
+      k,
+      items: unique([...(filters[k] ?? []), ...suggestions(options, k)]).filter((v) =>
+        (dimensions[k] + " " + v).toLowerCase().includes(term),
+      ),
+    }))
+    .filter((group) => group.items.length);
+  const hasValues = count > 0 || filters.archived || filters.favorite;
+  return (
+    <Popover.Root
+      onOpenChange={(open) => {
+        if (!open) setSearch("");
+      }}
+    >
+      <Popover.Trigger asChild>
+        <button aria-label="Filters" className={hasValues ? "active-filter" : ""}>
+          <ListFilter /> Filters {count > 0 && <span className="filter-count">{count}</span>}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="filter-menu"
+          sideOffset={8}
+          collisionPadding={12}
+          align="end"
+          aria-label="Filter Projects"
+          onOpenAutoFocus={(event) => {
+            const field = (event.target as HTMLElement).querySelector<HTMLInputElement>(
+              'input[type="search"]',
+            );
+            if (field) {
+              event.preventDefault();
+              field.focus();
+            }
+          }}
+        >
+          <header>
+            <h3>Filter Projects</h3>
+            <Popover.Close asChild>
+              <button className="icon ghost" aria-label="Close Filters">
+                <X />
+              </button>
+            </Popover.Close>
+          </header>
+          <input
+            type="search"
+            placeholder="Find a filter…"
+            aria-label="Find a filter"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="filter-options">
+            {!workspace && !groups.length && (
+              <p className="filter-empty" role="status">
+                No matching filters. Try a status, tool or tag.
+              </p>
+            )}
+            {workspace && (
+              <fieldset>
+                <legend>Workspace</legend>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={!!filters.archived}
+                    onChange={(e) => change({ ...filters, archived: e.target.checked })}
+                  />{" "}
+                  Archived
+                </label>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={!!filters.favorite}
+                    onChange={(e) => change({ ...filters, favorite: e.target.checked })}
+                  />{" "}
+                  Favorites
+                </label>
+              </fieldset>
+            )}
+            {groups.map(({ k, items }) => {
+              return (
+                <fieldset key={k}>
+                  <legend>{dimensions[k]}</legend>
+                  {items.map((value) => (
+                    <label key={value} className="checkbox">
+                      <input
+                        type="checkbox"
+                        checked={filters[k]?.some((v) => v.toLowerCase() === value.toLowerCase()) ?? false}
+                        onChange={() => change(toggleValue(filters, k, value))}
+                      />
+                      {value}
+                    </label>
+                  ))}
+                </fieldset>
+              );
+            })}
+          </div>
+          <footer>
+            <button className="quiet" onClick={() => change({ archived: false, favorite: false })}>
+              Clear All
+            </button>
+            <Popover.Close asChild>
+              <button className="primary">Done</button>
+            </Popover.Close>
+          </footer>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+const sortChoices = {
+  name: "Name",
+  status: "Status",
+  kind: "Kind",
+  stack: "Stack",
+  publication: "Publication",
+  activity: "Activity",
+  date: "Project Date",
+  priority: "Priority",
+};
+export type Sort = keyof typeof sortChoices;
+const columns = (Object.keys(sortChoices) as Sort[]).slice(0, 6);
+
+type ProjectProps = Selection &
+  FilterProps & {
+    sort: Sort;
+    desc: boolean;
+    offset: number;
+    order: (field: Sort, desc: boolean) => void;
+    paginate: (offset: number) => void;
+    save: () => void;
+    capture: () => void;
+  };
+
+export function Library({
+  filters,
+  options,
+  change,
+  sort,
+  desc,
+  order,
+  offset,
+  paginate,
+  save,
+  capture,
+  selected,
+  select,
+}: ProjectProps) {
+  const [query, setQuery] = useState(filters.query ?? "");
+  useEffect(() => {
+    const timeout = setTimeout(() => setQuery(filters.query ?? ""), 180);
+    return () => clearTimeout(timeout);
+  }, [filters.query]);
+  const effective = { ...filters, query };
+  const results = useQuery({
+    queryKey: ["projects", effective, sort, desc, offset],
+    queryFn: () => api.projects(effective, sort, desc, offset),
+    // Preserve matching row elements and scroll position across a debounced search.
+    // Don't show another section or page while changing scopes.
+    placeholderData: (previous, source) => {
+      const prior = source?.queryKey[1] as Filters | undefined;
+      return prior?.archived === filters.archived &&
+        prior?.favorite === filters.favorite &&
+        source?.queryKey[4] === offset
+        ? previous
+        : undefined;
+    },
+  });
+  const total = results.data?.total ?? 0;
+  const pending = query !== (filters.query ?? "") || results.isPending || results.isPlaceholderData;
+  const submitted = useRef<HTMLInputElement | null>(null);
+  const first = results.data?.items[0];
+  useEffect(() => {
+    if (pending || !submitted.current) return;
+    const field = submitted.current;
+    submitted.current = null;
+    if (first && field === document.activeElement) select(first.id);
+  }, [pending, first, select]);
+  const active = keys.filter((k) => filters[k]?.length);
+  const hasChips = active.length > 0 || !!(filters.archived && filters.favorite);
+  const narrowed = !!(
+    active.length ||
+    filters.query ||
+    filters.deep ||
+    (filters.archived && filters.favorite)
+  );
+  return (
+    <>
+      <div className="library-controls">
+        <div className="search-row">
+          <label className="search">
+            <Search />
+            <input
+              type="search"
+              aria-label="Search Projects"
+              placeholder="Search projects, tools, tags…"
+              value={filters.query ?? ""}
+              onChange={(e) => {
+                submitted.current = null;
+                change({ ...filters, query: e.target.value });
+              }}
+              onBlur={() => {
+                submitted.current = null;
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                if (pending) submitted.current = e.currentTarget;
+                else if (first) select(first.id);
+              }}
+            />
+          </label>
+          <FilterMenu filters={filters} options={options} change={change} />
+          <button {...opensDialog} onClick={save} aria-label="Save View" title="Save View">
+            <BookmarkPlus />
+            <span className="expanded-label">Save View</span>
+          </button>
+        </div>
+        <div className="line wrap option-row">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={filters.deep ?? false}
+              onChange={(e) => change({ ...filters, deep: e.target.checked })}
+            />{" "}
+            Search Notes & Prompts
+          </label>
+          <div className="line tight ml-auto sort-controls">
+            <span className="match-count" role="status">
+              {pending ? "Searching…" : results.data && (total === 1 ? "1 project" : total + " projects")}
+            </span>
+            <select
+              className="borderless"
+              aria-label="Sort by"
+              value={sort}
+              onChange={(e) => order(e.target.value as Sort, desc)}
+            >
+              {Object.entries(sortChoices).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <IconButton
+              title={desc ? "Sort Ascending" : "Sort Descending"}
+              icon={desc ? ArrowDown : ArrowUp}
+              onClick={() => order(sort, !desc)}
+            />
+          </div>
+        </div>
+        {hasChips && (
+          <div className="line wrap chips">
+            {filters.archived && filters.favorite && (
+              <button onClick={() => change({ ...filters, favorite: false })}>
+                Favorites <X />
+              </button>
+            )}
+            {active.flatMap((key) =>
+              filters[key]!.map((v) => (
+                <button key={key + v} onClick={() => change(toggleValue(filters, key, v))}>
+                  {dimensions[key]} · {v}
+                  <X />
+                </button>
+              )),
+            )}
+            <button className="quiet" onClick={() => change({})}>
+              Clear All
+            </button>
+          </div>
+        )}
+      </div>
+      {results.isError && !results.data ? (
+        <Notice retry={() => void results.refetch()}>{explain(results.error)}</Notice>
+      ) : results.isPending ? (
+        <Pending />
+      ) : !results.data.items.length ? (
+        <Empty
+          icon={SearchX}
+          title={
+            narrowed
+              ? "No Matches"
+              : filters.archived
+                ? "Archive Is Empty"
+                : filters.favorite
+                  ? "No Favorites"
+                  : "No Projects"
+          }
+          body={
+            narrowed
+              ? "Try fewer filters or include notes and prompts."
+              : filters.archived
+                ? "Archived projects will appear here."
+                : filters.favorite
+                  ? "Star a project to add it here."
+                  : "Capture a name to get started."
+          }
+          action={
+            offset > 0 ? (
+              <button onClick={() => paginate(0)}>First Page</button>
+            ) : narrowed ? (
+              <button onClick={() => change({})}>Clear Filters</button>
+            ) : (
+              !filters.archived &&
+              !filters.favorite && (
+                <button {...opensDialog} onClick={capture}>
+                  <Plus />
+                  New Project
+                </button>
+              )
+            )
+          }
+        />
+      ) : (
+        <div
+          className="project-list"
+          aria-busy={pending}
+          onKeyDown={(e) => {
+            if (
+              e.metaKey ||
+              e.altKey ||
+              e.ctrlKey ||
+              e.shiftKey ||
+              !(e.target instanceof HTMLButtonElement) ||
+              !e.target.hasAttribute("data-project")
+            )
+              return;
+            const rows = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("[data-project]"));
+            const index = rows.indexOf(e.target);
+            const direction = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+            if (!direction) return;
+            e.preventDefault();
+            const row = rows[index + direction];
+            if (row) {
+              row.focus({ preventScroll: true });
+              row.scrollIntoView({ block: "nearest" });
+            }
+          }}
+        >
+          <div className="project-grid headings">
+            {columns.map((key) => (
+              <button
+                key={key}
+                className={"col-" + key}
+                title={
+                  key === sort
+                    ? desc
+                      ? "Sorted descending"
+                      : "Sorted ascending"
+                    : "Sort by " + sortChoices[key]
+                }
+                onClick={() => order(key, key === sort ? !desc : key === "activity")}
+              >
+                {sortChoices[key]}
+                {key === sort && (desc ? <ArrowDown /> : <ArrowUp />)}
+              </button>
+            ))}
+          </div>
+          {results.data.items.map((p) => (
+            <button
+              key={p.id}
+              data-project={p.id}
+              className="project-grid project-row"
+              aria-pressed={p.id === selected}
+              onClick={() => select(p.id)}
+            >
+              <span className="col-name line">
+                <KindIcon kind={p.kind} />
+                <span className="row-main">
+                  <strong title={p.name}>
+                    {p.name}
+                    {p.favorite && <Star aria-label="Favorite" className="favorite" />}
+                    {["High", "Urgent"].includes(p.priority) && (
+                      <Flag className="priority" aria-label={p.priority + " priority"} />
+                    )}
+                  </strong>
+                  <span>{p.next_action ?? p.description ?? "No next action"}</span>
+                </span>
+              </span>
+              <span className="col-status">
+                <Status value={p.status} />
+              </span>
+              <span className="col-kind" title={p.kind ?? undefined}>
+                {p.kind ?? "—"}
+              </span>
+              <span className="col-stack" title={p.stack.join(", ")}>
+                {p.stack.join(", ") || "—"}
+              </span>
+              <span
+                className="col-publication"
+                data-live={p.live_count > 0 || undefined}
+                title={publication(p)}
+              >
+                {publication(p)}
+              </span>
+              <span className="col-activity">
+                <Activity timestamp={p.last_activity_at} />
+              </span>
+            </button>
+          ))}
+          <footer className="line pagination">
+            <span>
+              {offset + 1}–{offset + results.data.items.length} of {total}
+            </span>
+            <IconButton
+              title="Previous Page"
+              icon={ChevronLeft}
+              disabled={pending || !offset}
+              onClick={() => paginate(offset - 40)}
+            />
+            <IconButton
+              title="Next Page"
+              icon={ChevronRight}
+              disabled={pending || offset + 40 >= total}
+              onClick={() => paginate(offset + 40)}
+            />
+          </footer>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Publishing(selection: Selection) {
+  const queue = useQueue();
+  const [channel, setChannel] = useState("");
+  const [scope, setScope] = useState("");
+  if (queue.isPending) return <Pending title="Loading Releases" />;
+  if (!queue.data) return <Notice retry={() => void queue.refetch()}>{explain(queue.error)}</Notice>;
+  const rows = queue.data.filter(
+    (r) =>
+      (!channel || r.channel.toLowerCase() === channel.toLowerCase()) && (!scope || r.visibility === scope),
+  );
+  const channels = unique([channel, ...queue.data.map((r) => r.channel)]).sort((a, b) =>
+    a.localeCompare(b),
+  );
+  return (
+    <div className="publishing">
+      <div className="line wrap queue-controls">
+        <select aria-label="Filter Channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
+          <option value="">All Channels</option>
+          {channels.map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select aria-label="Filter Visibility" value={scope} onChange={(e) => setScope(e.target.value)}>
+          <option value="">Any Visibility</option>
+          {visibility.map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        {(channel || scope) && (
+          <button
+            className="quiet"
+            onClick={() => {
+              setChannel("");
+              setScope("");
+            }}
+          >
+            Clear
+          </button>
+        )}
+        <span className="match-count ml-auto" role="status">
+          {rows.length === 1 ? "1 release" : rows.length + " releases"}
+        </span>
+      </div>
+      {!rows.length && (
+        <Empty
+          icon={Send}
+          title={queue.data.length ? "No Matching Releases" : "No Releases Yet"}
+          body={
+            queue.data.length
+              ? "Try another channel or visibility."
+              : "Add a release inside a project. This queue only tracks publication state."
+          }
+        />
+      )}
+      {release_state.map((state) => {
+        const items = rows.filter((r) => r.state === state);
+        return items.length ? (
+          <section key={state}>
+            <header className="group">
+              <h2>
+                <Status value={state} /> <span className="count">{items.length}</span>
+              </h2>
+            </header>
+            {items.map((r) => (
+              <QueueRow key={r.id} item={r} {...selection} />
+            ))}
+          </section>
+        ) : null;
+      })}
+    </div>
+  );
+}

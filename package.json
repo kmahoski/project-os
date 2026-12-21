@@ -1,0 +1,42 @@
+{
+  "name": "project-os",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.14.0 <23"
+  },
+  "scripts": {
+    "verify": "bash scripts/verify.sh",
+    "dev": "pnpm --filter @project-os/web dev",
+    "build": "pnpm --filter @project-os/web build",
+    "lint": "pnpm --filter @project-os/web lint",
+    "typecheck": "pnpm --filter @project-os/web typecheck",
+    "test": "pnpm --filter @project-os/web test",
+    "test:e2e": "node scripts/e2e.mjs",
+    "db:start": "node scripts/local.mjs start",
+    "db:stop": "node scripts/local.mjs stop",
+    "db:env": "node scripts/local.mjs env",
+    "db:migrate": "node scripts/local.mjs migrate",
+    "db:seed": "node scripts/seed.mjs",
+    "db:test": "node scripts/db-test.mjs",
+    "types": "node scripts/generate.mjs",
+    "types:check": "node scripts/generate.mjs --check",
+    "mac:generate": "xcodegen generate --spec apps/macos/project.yml",
+    "mac:build": "bash scripts/mac.sh build",
+    "mac:release:check": "bash scripts/mac.sh release-check -quiet",
+    "mac:test": "node scripts/test-mac.mjs",
+    "mac:review": "node scripts/test-mac.mjs --review",
+    "test:smoke": "node scripts/e2e.mjs --grep @smoke",
+    "test:sql": "bash scripts/sql-unit.sh",
+    "test:restore": "bash scripts/sql-unit.sh restore",
+    "test:contract": "bash scripts/swift-contract.sh",
+    "format:check": "prettier --check scripts apps/web package.json",
+    "format": "prettier --write scripts apps/web package.json"
+  },
+  "devDependencies": {
+    "supabase": "3.7.0",
+    "prettier": "3.10.3"
+  }
+}

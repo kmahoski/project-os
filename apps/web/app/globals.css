@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "./foundation.css";
+@import "./workspace.css";
+@import "./library.css";
+@import "./detail.css";
+@import "./dialogs.css";
+@import "./adaptive.css";
+
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #191b22);
+  --rail: light-dark(#f6f7fa, #14161c);
+  --soft: light-dark(#f7f8fb, #20232c);
+  --line: light-dark(#e7e9ef, #30343e);
+  --stroke: light-dark(#d4d8e2, #464c5a);
+  --ink: light-dark(#171d2b, #f0f2fb);
+  --text: light-dark(#383f51, #d5dae6);
+  --muted: light-dark(#606a7e, #a3adc1);
+  --hover: light-dark(#edf0f6, #292e39);
+  --selected: light-dark(#e8edfc, #2c3654);
+  --accent: light-dark(#465fc3, #a4b7ff);
+  --accent-ink: light-dark(#35489a, #bccaff);
+  --cta: light-dark(#35489a, #475eb4);
+  --cta-hover: light-dark(#293b84, #5067bf);
+  --green: light-dark(#167055, #77d4b1);
+  --amber: light-dark(#8b5711, #f1bc70);
+  --star: light-dark(#b47812, #f5be62);
+  --teal: light-dark(#266e7e, #82c9d5);
+  --plum: light-dark(#705099, #c3acf1);
+  --danger: light-dark(#ac3639, #ffaaa4);
+  --danger-bg: light-dark(#fff2f1, #382529);
+  --shadow: 0 16px 56px light-dark(#15204420, #05081666), 0 2px 7px light-dark(#202a4310, #0609134d);
+  --overlay: light-dark(#141c3052, #080a1596);
+  --radius: 8px;
+  --rail-size: 236px;
+  --gutter: clamp(20px, 3vw, 44px);
+  --speed: 150ms;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
