@@ -44,16 +44,22 @@ function result<T>({ data, error }: { data: unknown; error: { code: string } | n
 }
 
 export const api = {
-  async projects(filters: Filters, sort = "activity", desc = true, offset = 0, limit = 40) {
-    return result<Page>(
-      await browser().rpc("search_projects", {
-        p_filters: filters,
-        p_sort: sort,
-        p_desc: desc,
-        p_offset: offset,
-        p_limit: limit,
-      }),
-    );
+  async projects(
+    filters: Filters,
+    sort = "activity",
+    desc = true,
+    offset = 0,
+    limit = 40,
+    signal?: AbortSignal,
+  ) {
+    const request = browser().rpc("search_projects", {
+      p_filters: filters,
+      p_sort: sort,
+      p_desc: desc,
+      p_offset: offset,
+      p_limit: limit,
+    });
+    return result<Page>(await (signal ? request.abortSignal(signal) : request));
   },
   async detail(id: string) {
     return result<Detail | null>(await browser().rpc("project_detail", { p_id: id }));

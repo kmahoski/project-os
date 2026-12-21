@@ -206,10 +206,12 @@ export function Palette({
   const projects = useQuery({
     queryKey: ["jump", debounced],
     enabled: term === debounced,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const [active, archive] = await Promise.all([
-        api.projects({ query: debounced }, "activity", true, 0, 6),
-        debounced ? api.projects({ query: debounced, archived: true }, "activity", true, 0, 3) : undefined,
+        api.projects({ query: debounced }, "activity", true, 0, 6, signal),
+        debounced
+          ? api.projects({ query: debounced, archived: true }, "activity", true, 0, 3, signal)
+          : undefined,
       ]);
       return [...active.items, ...(archive?.items ?? [])];
     },

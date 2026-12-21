@@ -139,17 +139,30 @@ function ScheduledRelease({ item, selectedRelease, selectRelease }: Selection & 
 export function Home({ navigate, capture, ...selection }: Props) {
   const favorites = useQuery({
     queryKey: ["home", "favorites"],
-    queryFn: () => api.projects({ favorite: true }, "activity", true, 0, 5),
+    queryFn: ({ signal }) => api.projects({ favorite: true }, "activity", true, 0, 5, signal),
   });
   const recent = useQuery({
     queryKey: ["home", "recent"],
-    queryFn: () => api.projects({}, "activity", true, 0, 8),
+    queryFn: ({ signal }) => api.projects({}, "activity", true, 0, 8, signal),
   });
   const queue = useQueue();
   const soon = upcoming(queue.data ?? []).slice(0, 5);
   if (recent.isPending) return <Pending />;
   if (!recent.data) return <Notice retry={() => void recent.refetch()}>{explain(recent.error)}</Notice>;
   const { featured, starred, others } = homeProjects(recent.data.items, favorites.data?.items ?? []);
+  const failed = [recent, favorites, queue].filter((query) => query.isRefetchError);
+  const refreshNotice = failed.length > 0 && (
+    <Notice retry={() => failed.forEach((query) => void query.refetch())}>
+      Couldn’t refresh{" "}
+      {failed
+        .map((query) =>
+          query === recent ? "recent projects" : query === favorites ? "favorites" : "releases",
+        )
+        .join(", ")}
+      . Showing the last results.
+    </Notice>
+  );
+  if (!featured && recent.isRefetchError) return refreshNotice;
   if (!featured)
     return (
       <Empty
@@ -167,6 +180,7 @@ export function Home({ navigate, capture, ...selection }: Props) {
   return (
     <div className="home">
       <div className="home-projects">
+        {refreshNotice}
         <ContinueProject item={featured} {...selection} />
         {(!favorites.data || starred.length > 0 || !featured.favorite) && (
           <section className="home-stars">

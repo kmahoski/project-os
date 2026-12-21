@@ -6,6 +6,8 @@
 - Prompt revisions stay closed until requested, including when another window saves a new version. Merging a link type change clears an incompatible original conversation flag.
 - Search releases by project, title, format, version and other visible metadata. Filter by release state, upcoming work, due today, overdue or unscheduled. These filters use your local calendar and keep Live and Retired items out of upcoming work.
 - Show the releases using each repository, let you edit their links before removal and keep drafts recoverable when a repository disappears. A public release without its own URL flags a restricted repository destination.
+- Keep the previous page reachable after archiving the last result. Stale searches no longer open the wrong row. A partial refresh preserves successful updates and identifies unavailable data.
+- Read longer next actions and publication details on small screens, see the active sort on Mac and return to the same field after choosing **Continue Editing** on the web.
 
 ## 0.1.0 · 2026-12-21
 

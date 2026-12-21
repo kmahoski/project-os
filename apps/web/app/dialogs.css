@@ -44,6 +44,9 @@ button.destructive:hover:not(:disabled) {
   background: #9b2630;
   color: #fff;
 }
+.modal form[hidden] {
+  display: none;
+}
 .modal form > .notice {
   flex: none;
   max-height: 22dvh;

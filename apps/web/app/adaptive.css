@@ -76,6 +76,13 @@
   }
 }
 @container (max-width: 940px) {
+  .project-row .row-main > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .project-grid {
     grid-template-columns: minmax(166px, 2fr) 104px minmax(79px, 1fr) minmax(104px, 1fr) 82px;
     gap: 12px;
@@ -102,7 +109,6 @@
   }
   .col-publication,
   .expanded-label,
-  .sort-controls .match-count,
   .home-meta .row-time {
     display: none;
   }
@@ -162,12 +168,57 @@
   }
 }
 @container (max-width: 485px) {
-  .project-grid {
-    grid-template-columns: minmax(0, 1fr) 91px;
+  .option-row .sort-controls {
+    flex: 1 0 100%;
+    min-width: 0;
   }
-  .col-activity,
-  .headings .col-activity {
+  .sort-controls .match-count:not(:empty) {
+    margin-right: auto;
+    border: 0;
+  }
+  .project-list .headings {
     display: none;
+  }
+  .project-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 9px;
+    align-items: start;
+  }
+  .project-row .col-name,
+  .project-row .row-main {
+    display: contents;
+  }
+  .project-row .kind-icon {
+    grid-row: 1 / 4;
+    margin-top: 1px;
+  }
+  .project-row .row-main > strong {
+    grid-area: 1 / 2;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .project-row .col-status {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .project-row .row-main > span {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+  .project-row .col-publication:not([data-empty]),
+  .project-row:has(.col-publication[data-empty]) .col-kind[title] {
+    display: block;
+    grid-area: 3 / 2;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .project-row .col-activity {
+    grid-area: 3 / 3;
+    text-align: right;
   }
   .toolbar,
   .pane-bar {
@@ -192,9 +243,6 @@
   .publishing,
   .settings {
     padding-inline: 16px;
-  }
-  .project-list .headings {
-    top: 61px;
   }
   .tabs {
     top: 62px;

@@ -2,6 +2,66 @@ import { test, expect } from "@playwright/test";
 import { check } from "./axe";
 import { button, detail, field, fit, modal, navigate, save, signIn, snap, tab } from "./flows";
 
+test("the library recovers its last page and keeps failed refreshes distinguishable from empty searches", async ({
+  page,
+}) => {
+  const external = await signIn(page, "library");
+  await navigate(page, "Projects");
+  const rows = page.locator(".project-row");
+  await expect(rows).toHaveCount(40);
+  await expect(page.locator(".pagination")).toContainText("1–40 of 41");
+  for (const width of [320, 390, 486, 615, 740, 900, 1280]) {
+    await page.setViewportSize({ width, height: 790 });
+    await fit(page);
+    if (width === 320 || width === 390) await snap(page, "reading-list-" + width);
+  }
+  await button(page, "Next Page").click();
+  await expect(rows).toHaveCount(1);
+  await rows.click();
+  await button(detail(page), "Archive Project").click();
+  await button(modal(page), "Archive Project").click();
+  await expect(page.locator(".pagination")).toContainText("1–40 of 40");
+  await button(detail(page), "Close Project").click();
+  await expect(rows).toHaveCount(40);
+
+  await page.route("**/rpc/search_projects", (route) => route.abort("failed"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const notice = page.getByRole("alert").filter({ hasText: "Showing the last results" });
+  await expect(notice).toBeVisible();
+  await expect(rows).toHaveCount(40);
+  await page.unroute("**/rpc/search_projects");
+  await button(notice, "Retry").click();
+  await expect(notice).toHaveCount(0);
+
+  const search = field(page, "Search Projects");
+  let resume!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(
+    "**/rpc/search_projects",
+    async (route) => {
+      await wait;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const requested = page.waitForRequest("**/rpc/search_projects");
+  await search.fill("Reading 32");
+  await requested;
+  try {
+    await expect(rows.first()).toHaveAttribute("aria-disabled", "true");
+    await rows.first().evaluate((row) => (row as HTMLButtonElement).click());
+    await expect(detail(page)).toHaveCount(0);
+  } finally {
+    resume();
+  }
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Reading 32");
+  await expect(rows).toBeEnabled();
+  expect(external).toEqual([]);
+});
+
 test("daily workspace · resume, jump across the library and edit the right release", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.name));

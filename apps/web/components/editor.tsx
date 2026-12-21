@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Minimize2, Save } from "lucide-react";
@@ -53,6 +53,13 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   const [reload, setReload] = useState(false);
   const [preview, setPreview] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const resume = useRef<HTMLButtonElement>(null);
+  const previousControl = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (leaving) resume.current?.focus();
+    else if (previousControl.current?.isConnected) previousControl.current.focus();
+    if (!leaving) previousControl.current = null;
+  }, [leaving]);
   const [race, setRace] = useState(false);
   const [reviewVersion, setReviewVersion] = useState<string>();
   const modified = changed(draft);
@@ -310,9 +317,11 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
             : (record?.project.name ?? draft.contextName)
       }
     >
-      {leaving ? (
+      {leaving && (
         <footer>
-          <button onClick={() => setLeaving(false)}>Continue Editing</button>
+          <button ref={resume} onClick={() => setLeaving(false)}>
+            Continue Editing
+          </button>
           <button className="danger" onClick={() => close(false)}>
             Discard
           </button>
@@ -320,364 +329,365 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
             Keep Draft
           </button>
         </footer>
-      ) : (
-        <form
-          onSubmit={submit}
-          onKeyDown={(event) => {
-            if (
-              (event.ctrlKey || event.metaKey) &&
-              event.key === "Enter" &&
-              !event.nativeEvent.isComposing &&
-              !event.repeat &&
-              !event.altKey &&
-              !event.shiftKey &&
-              !reload
-            ) {
-              event.preventDefault();
-              event.currentTarget.requestSubmit();
-            }
+      )}
+      <form
+        hidden={leaving}
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (
+            (event.ctrlKey || event.metaKey) &&
+            event.key === "Enter" &&
+            !event.nativeEvent.isComposing &&
+            !event.repeat &&
+            !event.altKey &&
+            !event.shiftKey &&
+            !reload
+          ) {
+            event.preventDefault();
+            event.currentTarget.requestSubmit();
+          }
+        }}
+      >
+        <div
+          className="modal-body"
+          ref={body}
+          onFocusCapture={(event) => {
+            previousControl.current = event.target;
           }}
         >
-          <div className="modal-body" ref={body}>
-            {stale && replay && (
-              <Notice>
-                There’s a newer version. Your last save may have succeeded. Retry to confirm it without
-                duplicating your work.
-              </Notice>
-            )}
-            {removed && (
-              <div className="conflict" role="alert">
-                <h3>Removed on Another Device</h3>
-                <p>
-                  Your draft is still here. You can use it to create a new record and review it before
-                  saving.
-                </p>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const copy = recoverDraft(draft, record, options);
-                    if (copy) update(copy);
-                  }}
-                >
-                  Use as New {draft.title.replace(/^Edit /, "")}
-                </button>
-              </div>
-            )}
-            {stale && !replay && !removed && (
-              <div className="conflict" role="alert">
-                <h3>A Newer Version Is Available</h3>
-                <p>
-                  Your draft is unchanged. Merge keeps your edited fields and takes the other fields from
-                  the server. Review before saving.
-                </p>
-                {checking ? (
-                  receipt.isError ? (
-                    <Notice retry={() => void receipt.refetch()}>
-                      Couldn’t confirm your previous save. Retry before merging.
-                    </Notice>
-                  ) : (
-                    <p role="status">Checking the previous save…</p>
-                  )
-                ) : isPrompt && latest && !knownPrompt && !review ? (
-                  <button type="button" onClick={() => setReviewVersion(latest.id)}>
-                    Review Version {latest.version}
-                  </button>
-                ) : current && actual !== expected ? (
-                  <>
-                    {checkReceipt && receipt.data && (
-                      <p>Your last save succeeded. Merge keeps the edits you made since then.</p>
-                    )}
-                    <details open>
-                      <summary>Current Server Values</summary>
-                      <dl>
-                        {Object.entries(current)
-                          .filter(
-                            ([k, value]) => JSON.stringify(value) !== JSON.stringify(draft.initial[k]),
-                          )
-                          .map(([key, value]) => (
-                            <div key={key}>
-                              <dt>{key.replaceAll("_", " ")}</dt>
-                              <dd>
-                                {Array.isArray(value)
-                                  ? value.join(", ")
-                                  : typeof value === "object" && value
-                                    ? JSON.stringify(value)
-                                    : String(value ?? "—")}
-                              </dd>
-                            </div>
-                          ))}
-                      </dl>
-                    </details>
-                    <div className="line">
-                      <button type="button" onClick={() => merge(false)}>
-                        Reload
-                      </button>
-                      <button type="button" onClick={() => merge(true)}>
-                        Merge Changes
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  !prompt.isError && (
-                    <p>
-                      {prompt.isFetching || detail.isFetching
-                        ? "Loading current values…"
-                        : "This record may have been removed. Keep the draft or copy your work."}
-                    </p>
-                  )
-                )}
-              </div>
-            )}
-            {detail.isError && (
-              <Notice retry={() => void detail.refetch()}>Couldn’t check for newer edits.</Notice>
-            )}
-            {review && prompt.isError && stale && (
-              <Notice retry={() => void prompt.refetch()}>Couldn’t load the current prompt.</Notice>
-            )}
-            <fieldset disabled={busy} className="fields">
-              {capture && (
-                <>
-                  {name}
-                  {date}
-                </>
-              )}
-              {kind === "projects" && !capture && (
-                <>
-                  <div className="segments">
-                    {["Overview", "Organization", "Tools & Stack"].map((tab) => (
-                      <button
-                        type="button"
-                        key={tab}
-                        aria-pressed={tab === draft.tab}
-                        onClick={() => {
-                          update({ ...draft, tab });
-                          body.current?.scrollTo({ top: 0 });
-                        }}
-                      >
-                        {tab}
-                      </button>
-                    ))}
-                  </div>
-                  {draft.tab === "Overview" && (
-                    <>
-                      {name}
-                      {area("next_action", "Next Action", 2)}
-                      <div className="pair">
-                        {select("status", "Status", work_status)}
-                        {select("priority", "Priority", work_priority)}
-                      </div>
-                      <div className="pair">
-                        {date}
-                        {text("target_date", "Target Date", { type: "date" })}
-                      </div>
-                      {area("description", "Description", 4)}
-                      {check("favorite", "Favorite")}
-                    </>
-                  )}
-                  {draft.tab === "Organization" && (
-                    <>
-                      {choice("kind", "Kind")}
-                      {choice("client", "Client or Collection")}
-                      {tokens("categories", "Categories")}
-                      {tokens("tags", "Tags")}
-                    </>
-                  )}
-                  {draft.tab === "Tools & Stack" && (
-                    <>
-                      {tokens("ai_tools", "AI Tools")}
-                      {tokens("models", "Models")}
-                      {tokens("ides", "IDEs or Editors")}
-                      {tokens("stack", "Technology Stack")}
-                      {tokens("platforms", "Target Platforms")}
-                      {select("structure", "Repository Structure", repository_structure)}
-                    </>
-                  )}
-                </>
-              )}
-              {kind === "notes" && (
-                <>
-                  <div className="pair">
-                    {text("title", "Title")}
-                    {text("note_date", "Note Date", { type: "date", required: true })}
-                  </div>
-                  <div className="note-editor">
-                    <div className="segments" role="group" aria-label="Note Editor">
-                      <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-                        Write
-                      </button>
-                      <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-                        Preview
-                      </button>
-                    </div>
-                    <div hidden={preview}>{area("body", "Markdown", 12, !preview)}</div>
-                    {preview && (
-                      <section className="note-preview" aria-label="Markdown Preview">
-                        {str("body").trim() ? (
-                          <Markdown text={str("body")} />
-                        ) : (
-                          <p>Write a note to see its formatted preview.</p>
-                        )}
-                      </section>
-                    )}
-                  </div>
-                </>
-              )}
-              {isPrompt && (
-                <>
-                  {area("body", "Prompt Text", 13, true)}
-                  <div className="pair">
-                    {text("summary", "Change Summary")}
-                    <Choice
-                      label="Tool"
-                      choices={suggestions(options, "ai_tools")}
-                      value={str("tool")}
-                      change={(v) => set("tool", v || null)}
-                    />
-                  </div>
-                  <p className="hint">
-                    Saving creates version {expected + 1}. Earlier versions stay unchanged.
-                  </p>
-                </>
-              )}
-              {kind === "links" && (
-                <>
-                  <div className="pair">
-                    {label}
-                    {select("kind", "Type", link_kind)}
-                  </div>
-                  {text("url", "URL", { required: true, type: "url", placeholder: "https://" })}
-                  {values.kind === "Conversation" && check("original", "Original Ideation Thread")}
-                  {values.original === true && (
-                    <p className="hint">This replaces the current original thread designation.</p>
-                  )}
-                </>
-              )}
-              {kind === "repositories" && (
-                <>
-                  {label}
-                  {text("url", "Repository URL", { type: "url", required: true, placeholder: "https://" })}
-                  <div className="pair">
-                    {text("default_branch", "Default Branch")}
-                    {select("visibility", "Visibility", visibility)}
-                  </div>
-                  {check("is_primary", "Primary Repository")}
-                  {values.is_primary === true && (
-                    <p className="hint">Only one repository can be primary.</p>
-                  )}
-                </>
-              )}
-              {kind === "releases" && (
-                <>
-                  {label}
-                  <div className="pair">
-                    {choice("channel", "Channel", true)}
-                    {choice("format", "Format or Environment")}
-                  </div>
-                  <div className="pair">
-                    {select("state", "Release State", release_state)}
-                    {select("visibility", "Visibility", visibility)}
-                  </div>
-                  <div className="pair">
-                    {text("planned_date", "Planned Date", { type: "date" })}
-                    {text("actual_date", "Actual Date", { type: "date" })}
-                  </div>
-                  <div className="pair">
-                    {text("version", "Version")}
-                    <label>
-                      Linked Repository
-                      <select
-                        value={repositoryId}
-                        aria-invalid={unresolvedRepository && !replay && detail.isSuccess}
-                        aria-describedby="release-link-hint"
-                        onChange={(e) => set("repository_id", e.target.value || null)}
-                      >
-                        {unresolvedRepository && (
-                          <option value={repositoryId} disabled>
-                            {replay
-                              ? "Previous selection"
-                              : detail.isPending
-                                ? "Checking repository…"
-                                : detail.isError
-                                  ? "Couldn’t check repository"
-                                  : "Repository unavailable"}
-                          </option>
-                        )}
-                        <option value="">None</option>
-                        {record?.repositories.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.label} · {r.visibility}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  {text("url", "Release URL", {
-                    type: "url",
-                    placeholder: repository ? "Uses the linked repository URL" : "Optional",
-                  })}
-                  <div id="release-link-hint">
-                    {unresolvedRepository && !replay && detail.isSuccess ? (
-                      <Notice>
-                        This repository is no longer available. Choose another or{" "}
-                        <button className="quiet" type="button" onClick={() => set("repository_id", null)}>
-                          Unlink Repository
-                        </button>
-                      </Notice>
-                    ) : repository &&
-                      repository.visibility !== "Public" &&
-                      values.visibility === "Public" &&
-                      !String(values.url ?? "").trim() ? (
-                      <p className="hint" role="status">
-                        This public release uses a repository marked {repository.visibility}. Add a public
-                        release URL for readers. Repository access won’t change.
-                      </p>
-                    ) : (
-                      <p className="hint">This records a release. Nothing will be published or deployed.</p>
-                    )}
-                  </div>
-                </>
-              )}
-              {kind === "saved_filters" && (
-                <>
-                  {name}
-                  <p className="hint">Save this search and its filters on both devices.</p>
-                </>
-              )}
-            </fieldset>
-          </div>
-          {error && !stale && !(unresolvedRepository && detail.isSuccess) && (
-            <Notice>{error} Your draft is still here.</Notice>
+          {stale && replay && (
+            <Notice>
+              There’s a newer version. Your last save may have succeeded. Retry to confirm it without
+              duplicating your work.
+            </Notice>
           )}
-          <footer>
-            {unsaved && (
-              <button type="button" className="ghost mr-auto" disabled={busy} onClick={() => close(true)}>
-                <Minimize2 /> Keep Draft
+          {removed && (
+            <div className="conflict" role="alert">
+              <h3>Removed on Another Device</h3>
+              <p>
+                Your draft is still here. You can use it to create a new record and review it before saving.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const copy = recoverDraft(draft, record, options);
+                  if (copy) update(copy);
+                }}
+              >
+                Use as New {draft.title.replace(/^Edit /, "")}
               </button>
+            </div>
+          )}
+          {stale && !replay && !removed && (
+            <div className="conflict" role="alert">
+              <h3>A Newer Version Is Available</h3>
+              <p>
+                Your draft is unchanged. Merge keeps your edited fields and takes the other fields from the
+                server. Review before saving.
+              </p>
+              {checking ? (
+                receipt.isError ? (
+                  <Notice retry={() => void receipt.refetch()}>
+                    Couldn’t confirm your previous save. Retry before merging.
+                  </Notice>
+                ) : (
+                  <p role="status">Checking the previous save…</p>
+                )
+              ) : isPrompt && latest && !knownPrompt && !review ? (
+                <button type="button" onClick={() => setReviewVersion(latest.id)}>
+                  Review Version {latest.version}
+                </button>
+              ) : current && actual !== expected ? (
+                <>
+                  {checkReceipt && receipt.data && (
+                    <p>Your last save succeeded. Merge keeps the edits you made since then.</p>
+                  )}
+                  <details open>
+                    <summary>Current Server Values</summary>
+                    <dl>
+                      {Object.entries(current)
+                        .filter(([k, value]) => JSON.stringify(value) !== JSON.stringify(draft.initial[k]))
+                        .map(([key, value]) => (
+                          <div key={key}>
+                            <dt>{key.replaceAll("_", " ")}</dt>
+                            <dd>
+                              {Array.isArray(value)
+                                ? value.join(", ")
+                                : typeof value === "object" && value
+                                  ? JSON.stringify(value)
+                                  : String(value ?? "—")}
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </details>
+                  <div className="line">
+                    <button type="button" onClick={() => merge(false)}>
+                      Reload
+                    </button>
+                    <button type="button" onClick={() => merge(true)}>
+                      Merge Changes
+                    </button>
+                  </div>
+                </>
+              ) : (
+                !prompt.isError && (
+                  <p>
+                    {prompt.isFetching || detail.isFetching
+                      ? "Loading current values…"
+                      : "This record may have been removed. Keep the draft or copy your work."}
+                  </p>
+                )
+              )}
+            </div>
+          )}
+          {detail.isError && (
+            <Notice retry={() => void detail.refetch()}>Couldn’t check for newer edits.</Notice>
+          )}
+          {review && prompt.isError && stale && (
+            <Notice retry={() => void prompt.refetch()}>Couldn’t load the current prompt.</Notice>
+          )}
+          <fieldset disabled={busy} className="fields">
+            {capture && (
+              <>
+                {name}
+                {date}
+              </>
             )}
-            <button type="button" disabled={busy} onClick={requestClose}>
-              Cancel
+            {kind === "projects" && !capture && (
+              <>
+                <div className="segments">
+                  {["Overview", "Organization", "Tools & Stack"].map((tab) => (
+                    <button
+                      type="button"
+                      key={tab}
+                      aria-pressed={tab === draft.tab}
+                      onClick={() => {
+                        update({ ...draft, tab });
+                        body.current?.scrollTo({ top: 0 });
+                      }}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+                {draft.tab === "Overview" && (
+                  <>
+                    {name}
+                    {area("next_action", "Next Action", 2)}
+                    <div className="pair">
+                      {select("status", "Status", work_status)}
+                      {select("priority", "Priority", work_priority)}
+                    </div>
+                    <div className="pair">
+                      {date}
+                      {text("target_date", "Target Date", { type: "date" })}
+                    </div>
+                    {area("description", "Description", 4)}
+                    {check("favorite", "Favorite")}
+                  </>
+                )}
+                {draft.tab === "Organization" && (
+                  <>
+                    {choice("kind", "Kind")}
+                    {choice("client", "Client or Collection")}
+                    {tokens("categories", "Categories")}
+                    {tokens("tags", "Tags")}
+                  </>
+                )}
+                {draft.tab === "Tools & Stack" && (
+                  <>
+                    {tokens("ai_tools", "AI Tools")}
+                    {tokens("models", "Models")}
+                    {tokens("ides", "IDEs or Editors")}
+                    {tokens("stack", "Technology Stack")}
+                    {tokens("platforms", "Target Platforms")}
+                    {select("structure", "Repository Structure", repository_structure)}
+                  </>
+                )}
+              </>
+            )}
+            {kind === "notes" && (
+              <>
+                <div className="pair">
+                  {text("title", "Title")}
+                  {text("note_date", "Note Date", { type: "date", required: true })}
+                </div>
+                <div className="note-editor">
+                  <div className="segments" role="group" aria-label="Note Editor">
+                    <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+                      Write
+                    </button>
+                    <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+                      Preview
+                    </button>
+                  </div>
+                  <div hidden={preview}>{area("body", "Markdown", 12, !preview)}</div>
+                  {preview && (
+                    <section className="note-preview" aria-label="Markdown Preview">
+                      {str("body").trim() ? (
+                        <Markdown text={str("body")} />
+                      ) : (
+                        <p>Write a note to see its formatted preview.</p>
+                      )}
+                    </section>
+                  )}
+                </div>
+              </>
+            )}
+            {isPrompt && (
+              <>
+                {area("body", "Prompt Text", 13, true)}
+                <div className="pair">
+                  {text("summary", "Change Summary")}
+                  <Choice
+                    label="Tool"
+                    choices={suggestions(options, "ai_tools")}
+                    value={str("tool")}
+                    change={(v) => set("tool", v || null)}
+                  />
+                </div>
+                <p className="hint">
+                  Saving creates version {expected + 1}. Earlier versions stay unchanged.
+                </p>
+              </>
+            )}
+            {kind === "links" && (
+              <>
+                <div className="pair">
+                  {label}
+                  {select("kind", "Type", link_kind)}
+                </div>
+                {text("url", "URL", { required: true, type: "url", placeholder: "https://" })}
+                {values.kind === "Conversation" && check("original", "Original Ideation Thread")}
+                {values.original === true && (
+                  <p className="hint">This replaces the current original thread designation.</p>
+                )}
+              </>
+            )}
+            {kind === "repositories" && (
+              <>
+                {label}
+                {text("url", "Repository URL", { type: "url", required: true, placeholder: "https://" })}
+                <div className="pair">
+                  {text("default_branch", "Default Branch")}
+                  {select("visibility", "Visibility", visibility)}
+                </div>
+                {check("is_primary", "Primary Repository")}
+                {values.is_primary === true && <p className="hint">Only one repository can be primary.</p>}
+              </>
+            )}
+            {kind === "releases" && (
+              <>
+                {label}
+                <div className="pair">
+                  {choice("channel", "Channel", true)}
+                  {choice("format", "Format or Environment")}
+                </div>
+                <div className="pair">
+                  {select("state", "Release State", release_state)}
+                  {select("visibility", "Visibility", visibility)}
+                </div>
+                <div className="pair">
+                  {text("planned_date", "Planned Date", { type: "date" })}
+                  {text("actual_date", "Actual Date", { type: "date" })}
+                </div>
+                <div className="pair">
+                  {text("version", "Version")}
+                  <label>
+                    Linked Repository
+                    <select
+                      value={repositoryId}
+                      aria-invalid={unresolvedRepository && !replay && detail.isSuccess}
+                      aria-describedby="release-link-hint"
+                      onChange={(e) => set("repository_id", e.target.value || null)}
+                    >
+                      {unresolvedRepository && (
+                        <option value={repositoryId} disabled>
+                          {replay
+                            ? "Previous selection"
+                            : detail.isPending
+                              ? "Checking repository…"
+                              : detail.isError
+                                ? "Couldn’t check repository"
+                                : "Repository unavailable"}
+                        </option>
+                      )}
+                      <option value="">None</option>
+                      {record?.repositories.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.label} · {r.visibility}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {text("url", "Release URL", {
+                  type: "url",
+                  placeholder: repository ? "Uses the linked repository URL" : "Optional",
+                })}
+                <div id="release-link-hint">
+                  {unresolvedRepository && !replay && detail.isSuccess ? (
+                    <Notice>
+                      This repository is no longer available. Choose another or{" "}
+                      <button className="quiet" type="button" onClick={() => set("repository_id", null)}>
+                        Unlink Repository
+                      </button>
+                    </Notice>
+                  ) : repository &&
+                    repository.visibility !== "Public" &&
+                    values.visibility === "Public" &&
+                    !String(values.url ?? "").trim() ? (
+                    <p className="hint" role="status">
+                      This public release uses a repository marked {repository.visibility}. Add a public
+                      release URL for readers. Repository access won’t change.
+                    </p>
+                  ) : (
+                    <p className="hint">This records a release. Nothing will be published or deployed.</p>
+                  )}
+                </div>
+              </>
+            )}
+            {kind === "saved_filters" && (
+              <>
+                {name}
+                <p className="hint">Save this search and its filters on both devices.</p>
+              </>
+            )}
+          </fieldset>
+        </div>
+        {error && !stale && !(unresolvedRepository && detail.isSuccess) && (
+          <Notice>{error} Your draft is still here.</Notice>
+        )}
+        <footer>
+          {unsaved && (
+            <button type="button" className="ghost mr-auto" disabled={busy} onClick={() => close(true)}>
+              <Minimize2 /> Keep Draft
             </button>
-            <button
-              className="primary"
-              title="Save with ⌘ Enter or Ctrl Enter"
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-              disabled={cannotSubmit}
-            >
-              <Busy busy={busy}>
-                <Save />
-                {error || replay
-                  ? "Retry"
-                  : capture
-                    ? "Create Project"
-                    : isPrompt
-                      ? "Save Version " + (expected + 1)
-                      : "Save"}
-              </Busy>
-            </button>
-          </footer>
-        </form>
-      )}
+          )}
+          <button type="button" disabled={busy} onClick={requestClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            title="Save with ⌘ Enter or Ctrl Enter"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            disabled={cannotSubmit}
+          >
+            <Busy busy={busy}>
+              <Save />
+              {error || replay
+                ? "Retry"
+                : capture
+                  ? "Create Project"
+                  : isPrompt
+                    ? "Save Version " + (expected + 1)
+                    : "Save"}
+            </Busy>
+          </button>
+        </footer>
+      </form>
       {reload && (
         <ConfirmDialog
           title="Reload Saved Version?"

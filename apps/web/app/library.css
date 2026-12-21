@@ -505,7 +505,7 @@
   padding: 9px 0;
 }
 .project-list[aria-busy="true"] .project-row {
-  opacity: 0.65;
+  cursor: progress;
 }
 .project-list .project-row[aria-pressed="true"] {
   box-shadow: inset 3px 0 var(--accent);
@@ -617,6 +617,10 @@ select.borderless {
 .priority {
   color: var(--amber);
   fill: var(--amber);
+}
+.priority[data-priority="Urgent"] {
+  color: var(--danger);
+  fill: currentColor;
 }
 .project-row:focus-visible {
   outline-offset: -3px;

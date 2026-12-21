@@ -105,6 +105,22 @@ struct PromptPreview: Identifiable {
         }
     }
 
+    private struct ListRequest: Equatable {
+        let filters: FilterSet
+        let order: ProjectOrder
+        let descending: Bool
+        let offset: Int
+    }
+
+    private var requested: ListRequest {
+        ListRequest(filters: filters, order: order, descending: descending, offset: offset)
+    }
+
+    private var loaded: ListRequest?
+    var replacingRows: Bool {
+        loading && loaded != requested
+    }
+
     var offset = 0
     private(set) var loadedOffset = 0
     var page = ProjectPage(items: [], total: 0)
@@ -120,6 +136,11 @@ struct PromptPreview: Identifiable {
     var status: String?
     var failure: String?
     var listFailure: String?
+    enum Section: String {
+        case options = "workspace settings", releases, recent = "recent projects", favorites
+    }
+
+    private(set) var unavailable = Set<Section>()
     var refreshFailure: String?
     var detailFailure: String?
     var refreshID = 0
@@ -267,6 +288,8 @@ struct PromptPreview: Identifiable {
         refreshing = false
         tab = .resume
         filters = FilterSet()
+        loaded = nil
+        unavailable = []
         page = ProjectPage(items: [], total: 0)
         recent = []
         favorites = []
@@ -306,6 +329,8 @@ struct PromptPreview: Identifiable {
         offset = 0
         if isLibrary {
             loadedOffset = 0
+            loaded = nil
+            listFailure = nil
             self.page = ProjectPage(items: [], total: 0)
         }
         select(nil)
@@ -344,6 +369,7 @@ struct PromptPreview: Identifiable {
         }
         loading = true
         let target = generation
+        let request = requested
         pendingSearch = Task {
             if debounce {
                 try? await Task.sleep(for: .milliseconds(220))
@@ -356,10 +382,10 @@ struct PromptPreview: Identifiable {
             }
             do {
                 let result = try await api.projects(
-                    filters,
-                    sort: order.rawValue,
-                    descending: descending,
-                    offset: offset,
+                    request.filters,
+                    sort: request.order.rawValue,
+                    descending: request.descending,
+                    offset: request.offset,
                     limit: 40
                 )
                 guard generation == target, !Task.isCancelled else { return }
@@ -368,11 +394,16 @@ struct PromptPreview: Identifiable {
                     loadList()
                     return
                 }
-                loadedOffset = offset
+                loaded = request
+                loadedOffset = request.offset
                 page = result
                 listFailure = nil
             } catch {
                 if generation == target, !Task.isCancelled {
+                    if loaded != request {
+                        page = ProjectPage(items: [], total: 0)
+                        loaded = nil
+                    }
                     listFailure = api.describe(error)
                 }
             }
@@ -448,36 +479,59 @@ struct PromptPreview: Identifiable {
         }
         loadList()
         let list = pendingSearch
-        async let loadOptions = api.options()
-        async let loadQueue = api.queue()
-        async let active = api.projects(FilterSet(), sort: "activity", descending: true, offset: 0, limit: 8)
-        async let starred = api.projects(
-            FilterSet(["favorite": .bool(true)]),
-            sort: "activity",
-            descending: true,
-            offset: 0,
-            limit: 5
-        )
+        async let loadOptions = Self.read { try await api.options() }
+        async let loadQueue = Self.read { try await api.queue() }
+        async let active = Self.read {
+            try await api.projects(FilterSet(), sort: "activity", descending: true, offset: 0, limit: 8)
+        }
+        async let starred = Self.read {
+            try await api.projects(FilterSet(["favorite": .bool(true)]), sort: "activity", descending: true,
+                                   offset: 0, limit: 5)
+        }
         async let openDetail: Void = open(selected)
-        do {
-            let results = try await (loadOptions, loadQueue, active, starred, openDetail)
-            await list?.value
-            guard token == session, refresh == refreshID else { return }
-            options = results.0
-            queue = results.1
-            recent = results.2.items
-            favorites = results.3.items
-            refreshFailure = nil
-            if manual, listFailure == nil, detailFailure == nil {
-                if retry == nil {
-                    failure = nil
+        let (options, releases, recent, favorites, _) = await (loadOptions, loadQueue, active, starred, openDetail)
+        await list?.value
+        guard token == session, refresh == refreshID, !Task.isCancelled else { return }
+        updateSummary(options: options, releases: releases, recent: recent, favorites: favorites)
+        if manual, listFailure == nil, detailFailure == nil, refreshFailure == nil {
+            if retry == nil {
+                failure = nil
+            }
+            announce("Workspace refreshed")
+        }
+    }
+
+    private nonisolated static func read<T: Sendable>(
+        _ operation: @Sendable () async throws -> T
+    ) async -> Result<T, Error> {
+        do { return try await .success(operation()) }
+        catch { return .failure(error) }
+    }
+
+    // One failed request must not roll back successful, independent reads.
+    func updateSummary(options: Result<WorkspaceOptions, Error>, releases: Result<[QueueItem], Error>,
+                       recent: Result<ProjectPage, Error>, favorites: Result<ProjectPage, Error>)
+    {
+        var failed = [Section]()
+        var firstError: Error?
+        func apply<T>(_ result: Result<T, Error>, to section: Section, update: (T) -> Void) {
+            switch result {
+            case let .success(value): update(value)
+            case let .failure(error):
+                failed.append(section)
+                if firstError == nil {
+                    firstError = error
                 }
-                announce("Workspace refreshed")
             }
-        } catch {
-            if token == session && refresh == refreshID {
-                refreshFailure = api.describe(error)
-            }
+        }
+        apply(options, to: .options) { self.options = $0 }
+        apply(releases, to: .releases) { queue = $0 }
+        apply(recent, to: .recent) { self.recent = $0.items }
+        apply(favorites, to: .favorites) { self.favorites = $0.items }
+        unavailable = Set(failed)
+        refreshFailure = firstError.map { error in
+            "Couldn’t refresh " + failed.map(\.rawValue).joined(separator: ", ") + ". " +
+                (api?.describe(error) ?? "Check your connection and retry.")
         }
     }
 

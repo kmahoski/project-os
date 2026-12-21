@@ -189,7 +189,7 @@ function Shell({
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [active, setActive] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [alert, setAlert] = useState<{ message: string; retry?: () => void }>();
+  const [alert, setAlert] = useState<{ message: string; retry?: () => void; refreshFailed?: boolean }>();
   const [confirmation, setConfirmation] = useState<Confirmation & { run: () => void }>();
   const [toast, setToast] = useState("");
   const [filters, setFilters] = useState<Filters>({});
@@ -253,9 +253,13 @@ function Shell({
     async (manual = false) => {
       try {
         await cache.invalidateQueries({}, { throwOnError: true });
-        if (manual) notify("Workspace refreshed");
+        if (manual) {
+          setAlert((alert) => (alert?.refreshFailed ? undefined : alert));
+          notify("Workspace refreshed");
+        }
       } catch {
-        if (manual) setAlert({ message: "Refresh failed. Your local drafts are unchanged." });
+        if (manual)
+          setAlert({ refreshFailed: true, message: "Refresh failed. Your local drafts are unchanged." });
       }
     },
     [cache, notify],
@@ -313,7 +317,8 @@ function Shell({
         event.isComposing
       )
         return;
-      if (active || preview || confirmation || drawer) return;
+      if (active || preview || confirmation || drawer || event.defaultPrevented) return;
+      if (!palette && document.querySelector('[role="dialog"]')) return;
       if ((event.target as HTMLElement)?.closest("textarea,[contenteditable=true],input") && !palette)
         return;
       event.preventDefault();

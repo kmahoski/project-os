@@ -6,16 +6,16 @@ Both clients sign in through Supabase Auth and call the Data API directly. Postg
 
 The ordered files in [supabase/migrations](../supabase/migrations) create a private `project_data` schema. Only `public` is in the Data API schema list. Keep that boundary when setting up a hosted project.
 
-| Relation | Rules |
-| --- | --- |
-| `projects` | UUID identity, owner, nonblank trimmed name, calendar date and optional descriptive, workflow, organizational and technical fields. Identical names are allowed. Archiving changes a timestamp independently of status. |
-| `notes` | Dated Markdown. Most recent note date first, then creation time and UUID. The body keeps whitespace. |
-| `prompt_versions` | Append only. Unique owner, project and version number. Restoring passes the exact old body into a new version. |
-| `links` | Labeled HTTP(S) links. Only a conversation may be marked original. A partial unique index allows one original per project. |
-| `repositories` | Independent visibility, branch and one optional primary per project. |
-| `releases` | One deliverable per row. State, channel, visibility, dates, format, version and URL are independent. A same-project repository can supply the URL. Remove the reference before deleting a linked repository. |
-| `saved_filters` | A checked JSON filter object with a case-insensitively unique name per owner. Both clients load it. |
-| `write_receipts` | Private retry metadata keyed by owner and request UUID. It holds a request fingerprint, record UUID and timestamp. Excluded from user exports. |
+| Relation          | Rules                                                                                                                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`        | UUID identity, owner, nonblank trimmed name, calendar date and optional descriptive, workflow, organizational and technical fields. Identical names are allowed. Archiving changes a timestamp independently of status. |
+| `notes`           | Dated Markdown. Most recent note date first, then creation time and UUID. The body keeps whitespace.                                                                                                                    |
+| `prompt_versions` | Append only. Unique owner, project and version number. Restoring passes the exact old body into a new version.                                                                                                          |
+| `links`           | Labeled HTTP(S) links. Only a conversation may be marked original. A partial unique index allows one original per project.                                                                                              |
+| `repositories`    | Independent visibility, branch and one optional primary per project.                                                                                                                                                    |
+| `releases`        | One deliverable per row. State, channel, visibility, dates, format, version and URL are independent. A same-project repository can supply the URL. Remove the reference before deleting a linked repository.            |
+| `saved_filters`   | A checked JSON filter object with a case-insensitively unique name per owner. Both clients load it.                                                                                                                     |
+| `write_receipts`  | Private retry metadata keyed by owner and request UUID. It holds a request fingerprint, record UUID and timestamp. Excluded from user exports.                                                                          |
 
 Children reference the owner and project together. A release references all three of owner, project and repository. Deleting an Auth identity cascades through its workspace. **Recover the original user UUID.** Neither client offers permanent project deletion. The interfaces confirm child removal. Prompts cannot be updated or deleted by users.
 
@@ -39,17 +39,19 @@ Keyboard lookup searches active and archived projects separately. Longer searche
 
 Both clients use the same status, priority and date semantics, with status text alongside the color and icon. Web typography uses locally served [Geist](../apps/web/public/licenses/geist.txt). The Mac uses the system font, SF Symbols, native toolbars and a split view.
 
+A release search runs locally over title, project, format, version, state, channel and visibility. The queue never indexes release URLs. Local calendar comparisons apply to Planned and Ready records. The web stores queue and library filters in memory behind an opaque browser history identifier. Searches and draft text stay out of the address bar.
+
 ## Queries and Changes
 
-| Data API function | Behavior |
-| --- | --- |
-| `search_projects` | Case-insensitive literal substring search preserves `C++`, `C#`, `Next.js`, `.NET` and SQL wildcard characters. Deep search explicitly includes notes and prompt history. It returns one page with a total and stable UUID tie-break. |
-| `project_detail` | Owner-scoped project plus notes, ordered links, repositories, releases and prompt metadata. Clients request the selected body from `prompt_versions` by UUID on demand. |
-| `workspace_options` | Counts, saved views and deduplicated autocomplete choices. |
-| `release_queue` | Active projects' deliverables grouped by state, planned day with undated items last, then UUID. A release URL overrides a linked repository URL. |
-| `export_workspace` | One versioned JSON result with the owner's complete shared data in one read snapshot, including archived projects and prompt bodies. |
-| `write_record` | The only public mutation. Validates entity, fields, operation, owner, parent and expected revision in one transaction. |
-| `write_confirmed` | Checks the current owner's request and record UUIDs against a committed receipt. Returns only a boolean. |
+| Data API function   | Behavior                                                                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_projects`   | Case-insensitive literal substring search preserves `C++`, `C#`, `Next.js`, `.NET` and SQL wildcard characters. Deep search explicitly includes notes and prompt history. It returns one page with a total and stable UUID tie-break. |
+| `project_detail`    | Owner-scoped project plus notes, ordered links, repositories, releases and prompt metadata. Clients request the selected body from `prompt_versions` by UUID on demand.                                                               |
+| `workspace_options` | Counts, saved views and deduplicated autocomplete choices.                                                                                                                                                                            |
+| `release_queue`     | Active projects' deliverables grouped by state, planned day with undated items last, then UUID. A release URL overrides a linked repository URL.                                                                                      |
+| `export_workspace`  | One versioned JSON result with the owner's complete shared data in one read snapshot, including archived projects and prompt bodies.                                                                                                  |
+| `write_record`      | The only public mutation. Validates entity, fields, operation, owner, parent and expected revision in one transaction.                                                                                                                |
+| `write_confirmed`   | Checks the current owner's request and record UUIDs against a committed receipt. Returns only a boolean.                                                                                                                              |
 
 Filter dimensions combine with AND. Values within a dimension combine with OR. Channel, state and release visibility must match the same deliverable. Any Live release counts as live. Only a Public Live release counts as publicly available. A public repository alone has no effect. The queue never publishes anything.
 

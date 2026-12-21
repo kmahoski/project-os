@@ -106,6 +106,28 @@ enum Fixture {
         XCTAssertEqual(draft.changed["label"], .text("Revised"))
     }
 
+    func testRefreshKeepsLastGoodSectionsAndAppliesIndependentReads() {
+        let model = Workspace(api: nil)
+        let page = ProjectPage(items: [], total: 0)
+        var options = WorkspaceOptions()
+        options.active = 7
+        let error = URLError(.timedOut)
+        model.updateSummary(options: .success(options), releases: .failure(error),
+                            recent: .success(page), favorites: .failure(error))
+        XCTAssertEqual(model.options.active, 7)
+        XCTAssertEqual(model.unavailable, [.releases, .favorites])
+        XCTAssertTrue(model.refreshFailure?.contains("releases, favorites") == true)
+        model.updateSummary(options: .failure(error), releases: .success([]),
+                            recent: .success(page), favorites: .success(page))
+        XCTAssertEqual(model.options.active, 7)
+        XCTAssertEqual(model.unavailable, [.options])
+        model.updateSummary(options: .success(WorkspaceOptions()), releases: .success([]),
+                            recent: .success(page), favorites: .success(page))
+        XCTAssertNil(model.refreshFailure)
+        XCTAssertTrue(model.unavailable.isEmpty)
+        XCTAssertEqual(model.options.active, 0)
+    }
+
     func testInactiveFilterFieldsDoNotChangeASavedView() throws {
         let value = Data(#"{"query":"","deep":false,"archived":false,"favorite":true,"tags":[]}"#.utf8)
         let filter = try JSONDecoder().decode(FilterSet.self, from: value)

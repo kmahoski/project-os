@@ -16,6 +16,7 @@ type Case =
   | "smoke"
   | "publications"
   | "conflict"
+  | "library"
   | "revisions"
   | "responsive"
   | "writing"
@@ -73,7 +74,7 @@ export async function signIn(page: Page, name: Case, path = "/") {
   }
   await button(page, "Sign In").click();
   await expect(top(page)).toBeVisible();
-  if (path === "/" && name !== "daily")
+  if (path === "/" && name !== "daily" && name !== "library")
     await expect(page.getByRole("heading", { name: "Start Your Workspace" })).toBeVisible();
   expect(prohibited.length, "No external requests on sign-in").toBe(0);
   return prohibited;

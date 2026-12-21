@@ -291,7 +291,9 @@ export function Library({
   const effective = { ...filters, query };
   const results = useQuery({
     queryKey: ["projects", effective, sort, desc, offset],
-    queryFn: () => api.projects(effective, sort, desc, offset),
+    queryFn: ({ signal }) => api.projects(effective, sort, desc, offset, 40, signal),
+    gcTime: query ? 0 : undefined,
+    enabled: query === (filters.query ?? ""),
     // Preserve matching row elements and scroll position across a debounced search.
     // Don't show another section or page while changing scopes.
     placeholderData: (previous, source) => {
@@ -305,6 +307,18 @@ export function Library({
   });
   const total = results.data?.total ?? 0;
   const pending = query !== (filters.query ?? "") || results.isPending || results.isPlaceholderData;
+  // Archiving the last item on a page can make its offset invalid. Only
+  // move after the server confirms the count for this exact search.
+  const lastPage = Math.max(0, Math.floor((total - 1) / 40) * 40);
+  const stranded =
+    !pending &&
+    results.isSuccess &&
+    !results.isFetching &&
+    offset > lastPage &&
+    results.data.items.length === 0;
+  useEffect(() => {
+    if (stranded) paginate(lastPage);
+  }, [stranded, lastPage, paginate]);
   const submitted = useRef<HTMLInputElement | null>(null);
   const first = results.data?.items[0];
   useEffect(() => {
@@ -330,7 +344,8 @@ export function Library({
             <input
               type="search"
               aria-label="Search Projects"
-              placeholder="Search projects, tools, tags…"
+              placeholder="Find a project"
+              title="Search projects, tools and tags"
               value={filters.query ?? ""}
               onChange={(e) => {
                 submitted.current = null;
@@ -406,9 +421,14 @@ export function Library({
           </div>
         )}
       </div>
+      {results.isRefetchError && (
+        <Notice retry={() => void results.refetch()}>
+          Couldn’t refresh projects. Showing the last results.
+        </Notice>
+      )}
       {results.isError && !results.data ? (
         <Notice retry={() => void results.refetch()}>{explain(results.error)}</Notice>
-      ) : results.isPending ? (
+      ) : results.isPending || stranded ? (
         <Pending />
       ) : !results.data.items.length ? (
         <Empty
@@ -453,6 +473,7 @@ export function Library({
           aria-busy={pending}
           onKeyDown={(e) => {
             if (
+              pending ||
               e.metaKey ||
               e.altKey ||
               e.ctrlKey ||
@@ -498,7 +519,10 @@ export function Library({
               data-project={p.id}
               className="project-grid project-row"
               aria-pressed={p.id === selected}
-              onClick={() => select(p.id)}
+              aria-disabled={pending || undefined}
+              onClick={() => {
+                if (!pending) select(p.id);
+              }}
             >
               <span className="col-name line">
                 <KindIcon kind={p.kind} />
@@ -507,10 +531,16 @@ export function Library({
                     {p.name}
                     {p.favorite && <Star aria-label="Favorite" className="favorite" />}
                     {["High", "Urgent"].includes(p.priority) && (
-                      <Flag className="priority" aria-label={p.priority + " priority"} />
+                      <Flag
+                        className="priority"
+                        data-priority={p.priority}
+                        aria-label={p.priority + " priority"}
+                      />
                     )}
                   </strong>
-                  <span>{p.next_action ?? p.description ?? "No next action"}</span>
+                  <span title={p.next_action ?? p.description ?? undefined}>
+                    {p.next_action ?? p.description ?? "No next action"}
+                  </span>
                 </span>
               </span>
               <span className="col-status">
@@ -524,6 +554,7 @@ export function Library({
               </span>
               <span
                 className="col-publication"
+                data-empty={!p.release_count || undefined}
                 data-live={p.live_count > 0 || undefined}
                 title={publication(p)}
               >
@@ -642,6 +673,11 @@ export function Publishing({
           </span>
         </div>
       </div>
+      {queue.isRefetchError && (
+        <Notice retry={() => void queue.refetch()}>
+          Couldn’t refresh the queue. Showing the last releases.
+        </Notice>
+      )}
       {!rows.length && (
         <Empty
           icon={Send}

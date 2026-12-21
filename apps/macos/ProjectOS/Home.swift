@@ -25,7 +25,9 @@ struct HomeView: View {
                             if !projects.starred.isEmpty || !first.project.favorite {
                                 group("Favorites", symbol: "star.fill", destination: .favorites) {
                                     if projects.starred.isEmpty {
-                                        hint("Star a project to keep it here.")
+                                        hint(model.unavailable
+                                            .contains(.favorites) ? "Refresh to load favorites." :
+                                            "Star a project to keep it here.")
                                     }
                                     ForEach(projects.starred) { item in ProjectRow(item: item, compact: compact) }
                                 }
@@ -38,7 +40,8 @@ struct HomeView: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         group("Upcoming Releases", symbol: "calendar", destination: .queue) {
                             if upcoming.isEmpty {
-                                hint("Add a planned or ready release from a project’s Releases section.")
+                                hint(model.unavailable.contains(.releases) ? "Refresh to load releases." :
+                                    "Add a planned or ready release from a project’s Releases section.")
                             }
                             TimelineView(.everyMinute) { context in
                                 ForEach(upcoming.prefix(5)) { item in
@@ -56,7 +59,7 @@ struct HomeView: View {
             .background(Color(nsColor: .textBackgroundColor))
         } else if model.refreshing {
             ProgressView("Opening Projects…").frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.refreshFailure != nil {
+        } else if model.unavailable.contains(.recent) {
             ContentUnavailableView("Workspace Unavailable", systemImage: "wifi.exclamationmark",
                                    description: Text("Check your connection and refresh to load your projects."))
         } else {

@@ -1,7 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { spawn, execFileSync } from "node:child_process";
-import { createTestAccount, request, rpc, stack } from "./stack.mjs";
+import { createTestAccount, request, rpc, stack, write } from "./stack.mjs";
 import { seed } from "./examples.mjs";
 
 execFileSync("bash", ["scripts/check-disk.sh"], { stdio: "inherit" });
@@ -30,6 +30,7 @@ try {
     "publications",
     "conflict",
     "revisions",
+    "library",
     "interrupt",
     "responsive",
     "writing",
@@ -41,10 +42,23 @@ try {
     const { email, password, dispose } = await createTestAccount(config);
     created.push(dispose);
     accounts[name] = { email, password };
-    if (name === "daily") {
+    if (name === "daily" || name === "library") {
       const auth = await request(config, "/auth/v1/token?grant_type=password", { email, password });
       try {
-        await seed(rpc(config, auth.access_token));
+        const call = rpc(config, auth.access_token);
+        if (name === "daily") await seed(call);
+        else {
+          for (let i = 1; i <= 41; i++)
+            await call(
+              "write_record",
+              write("projects", {
+                name: "Reading " + String(i).padStart(2, "0"),
+                next_action: "Check the reading list and mark the chapters to review.",
+                project_date: "2026-01-01",
+                priority: i === 41 ? "Urgent" : "Normal",
+              }),
+            );
+        }
       } finally {
         await request(config, "/auth/v1/logout?scope=local", {}, auth.access_token);
       }

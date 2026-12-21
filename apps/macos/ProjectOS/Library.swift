@@ -59,8 +59,8 @@ struct ProjectRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     Text(p.name).font(.body.weight(.semibold)).lineLimit(compact ? 2 : 1).help(p.name)
-                    if p.favorite && model.isLibrary {
-                        Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange)
+                    if model.isLibrary {
+                        ProjectFlags(project: p)
                     }
                 }
                 Text(p.next_action ?? p.description ?? "No next action").lineLimit(compact ? 2 : 1)
@@ -82,6 +82,21 @@ struct ProjectRow: View {
         }
         .padding(.vertical, 10).padding(.horizontal, 8)
         .contentShape(Rectangle())
+    }
+}
+
+private struct ProjectFlags: View {
+    let project: Project
+    var body: some View {
+        if project.favorite {
+            Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption)
+                .accessibilityLabel("Favorite")
+        }
+        if project.priority == .urgent || project.priority == .high {
+            Image(systemName: "flag.fill")
+                .foregroundStyle(project.priority == .urgent ? Color.red : Color.orange)
+                .font(.caption).accessibilityLabel(project.priority.rawValue + " priority")
+        }
     }
 }
 
@@ -143,6 +158,9 @@ private struct ProjectList: View {
             Divider()
             if model.page.items.isEmpty && model.loading {
                 ProgressView("Finding Projects…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.page.items.isEmpty && model.listFailure != nil {
+                ContentUnavailableView("Projects Unavailable", systemImage: "wifi.exclamationmark",
+                                       description: Text("Refresh to retry this search."))
             } else if model.page.items.isEmpty {
                 ContentUnavailableView {
                     Label(
@@ -212,7 +230,7 @@ private struct ProjectList: View {
                             }
                         }
                     }
-                }
+                }.disabled(model.replacingRows)
                 Divider()
                 HStack {
                     Text(
@@ -247,15 +265,7 @@ private struct ProjectList: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(p.name).fontWeight(.semibold).lineLimit(1)
-                    if p.favorite {
-                        Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption)
-                            .accessibilityLabel("Favorite")
-                    }
-                    if p.priority == .urgent || p.priority == .high {
-                        Image(systemName: "flag.fill")
-                            .foregroundStyle(p.priority == .urgent ? Color.red : Color.orange)
-                            .font(.caption).accessibilityLabel(p.priority.rawValue + " priority")
-                    }
+                    ProjectFlags(project: p)
                 }
                 Text(p.next_action ?? p.description ?? "No next action").font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -273,7 +283,8 @@ private struct ProjectList: View {
                     } else {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     }
-                    TextField("Search Projects", text: query).textFieldStyle(.plain).focused($searching)
+                    TextField("Search Projects", text: query, prompt: Text("Search")).textFieldStyle(.plain)
+                        .focused($searching)
                         .accessibilityIdentifier("ProjectSearch")
                         .onSubmit { Task { await model.openFirstMatch() } }
                         .onExitCommand {
@@ -314,8 +325,12 @@ private struct ProjectList: View {
                         model.descending.toggle()
                         model.loadList(reset: true)
                     }
-                } label: { Label("Sort", systemImage: model.descending ? "arrow.down" : "arrow.up") }
-                    .labelStyle(.iconOnly).fixedSize().help("Sort Projects · " + model.order.title)
+                } label: {
+                    Label(model.order.title, systemImage: model.descending ? "arrow.down" : "arrow.up")
+                }.fixedSize()
+                    .help("Sort Projects · " + model.order.title)
+                    .accessibilityLabel("Sort by " + model.order
+                        .title + (model.descending ? ", descending" : ", ascending"))
             }
             HStack {
                 Toggle("Search Notes & Prompts", isOn: Binding(get: { model.filters[flag: "deep"] }, set: {
@@ -463,7 +478,7 @@ private struct PublishingQueue: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search Releases", text: $model.queueFilters.query)
+                    TextField("Search Releases", text: $model.queueFilters.query, prompt: Text("Find releases"))
                         .textFieldStyle(.plain).focused($searching)
                         .help("Find a release by project, title, format, version, channel, state or visibility")
                         .onSubmit {
@@ -474,6 +489,10 @@ private struct PublishingQueue: View {
                 }
                 .padding(7)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(
+                    searching ? Color.accentColor : .clear,
+                    lineWidth: 2
+                ))
                 Text(items.count == 1 ? "1 release" : "\(items.count) releases")
                     .foregroundStyle(.secondary).font(.callout).monospacedDigit().fixedSize()
                 if model.queueFilters != QueueFilters() {
@@ -528,7 +547,7 @@ private struct PublishingQueue: View {
     @ViewBuilder private func results(_ items: [QueueItem], day: String) -> some View {
         if model.refreshing && model.queue.isEmpty {
             ProgressView("Loading Releases…").frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.refreshFailure != nil && model.queue.isEmpty {
+        } else if model.unavailable.contains(.releases) && model.queue.isEmpty {
             ContentUnavailableView("Queue Unavailable", systemImage: "wifi.exclamationmark",
                                    description: Text("Refresh to load your releases."))
         } else if model.queue.isEmpty {
