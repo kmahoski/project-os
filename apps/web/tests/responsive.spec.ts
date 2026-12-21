@@ -62,6 +62,7 @@ test("keyboard capture, dialogs, narrow navigation, long names and themes", asyn
   await button(detail(page), "Close Project").click();
   await field(page, "Search Projects").fill("Project");
   await expect(page.locator(".project-row")).toHaveCount(15);
+  await expect(page.locator(".project-list")).toHaveAttribute("aria-busy", "false");
   await snap(page, "desktop-list");
   await page.setViewportSize({ width: 390, height: 780 });
   await fit(page);

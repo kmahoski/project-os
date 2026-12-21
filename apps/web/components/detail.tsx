@@ -782,34 +782,39 @@ export function ProjectView(props: Props) {
   );
 }
 
+type HandoffAction = "close" | "notes" | "prompt" | "links" | { noteId: string };
+
 export function HandoffModal({
   detail,
   close,
   copy,
+  hasEnded,
 }: {
+  hasEnded: () => boolean;
   detail: Detail;
   close: () => void;
   copy: DetailActions["copy"];
 }) {
   const [scope, setScope] = useState<Scope>(privateDefaults);
   const [custom, setCustom] = useState<string | null>(null);
-  const [discard, setDiscard] = useState<"close" | keyof Scope>();
+  const [discard, setDiscard] = useState<HandoffAction>();
   const edited = custom !== null;
   useEffect(() => {
     if (!edited) return;
     const warn = (event: BeforeUnloadEvent) => {
+      if (hasEnded()) return;
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [edited]);
+  }, [edited, hasEnded]);
   const [copyFailed, setCopyFailed] = useState(false);
   const latest = detail.prompts[0];
   const { data, isFetching, isError, refetch } = usePrompt(scope.prompt ? latest?.id : undefined);
   const preview = custom ?? handoff(detail, scope, data?.body);
   const lock = scope.prompt && (isFetching || isError || !data);
-  function change(action: "close" | keyof Scope, approved = false) {
+  function change(action: HandoffAction, approved = false) {
     if (edited && !approved) {
       setDiscard(action);
       return;
@@ -818,7 +823,10 @@ export function HandoffModal({
     else {
       setDiscard(undefined);
       setCustom(null);
-      setScope({ ...scope, [action]: !scope[action] });
+      setCopyFailed(false);
+      if (typeof action === "object") setScope({ ...scope, noteId: action.noteId });
+      else if (action === "notes") setScope({ ...scope, notes: !scope.notes, noteId: undefined });
+      else setScope({ ...scope, [action]: !scope[action] });
     }
   }
   return (
@@ -842,6 +850,28 @@ export function HandoffModal({
             </label>
           ))}
         </div>
+        {scope.notes && detail.notes.length > 1 && (
+          <label>
+            Notes to Include
+            <select
+              value={scope.noteId ?? detail.notes[0].id}
+              onChange={(event) => change({ noteId: event.target.value })}
+            >
+              {detail.notes.map((note, index) => (
+                <option key={note.id} value={note.id}>
+                  {index === 0 ? "Latest · " : ""}
+                  {dateLabel(note.note_date)} · {note.title || "Note " + (detail.notes.length - index)}
+                </option>
+              ))}
+              <option value="all">All {detail.notes.length} notes</option>
+            </select>
+          </label>
+        )}
+        {lock && !isError && (
+          <p role="status" className="hint">
+            Loading prompt text…
+          </p>
+        )}
         {scope.prompt && isError && <Notice retry={() => void refetch()}>Couldn’t load the prompt.</Notice>}
         <label>
           Markdown Preview
@@ -850,7 +880,10 @@ export function HandoffModal({
             rows={15}
             value={preview}
             readOnly={lock}
-            onChange={(e) => setCustom(e.target.value)}
+            onChange={(e) => {
+              setCopyFailed(false);
+              setCustom(e.target.value);
+            }}
           />
         </label>
         <small>Check for private details. Automatic redaction may miss sensitive text.</small>

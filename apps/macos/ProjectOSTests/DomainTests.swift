@@ -154,6 +154,28 @@ enum Fixture {
         XCTAssertEqual(detail.url(for: detail.releases[0])?.host, "example.org")
     }
 
+    func testPasteGuardChecksOnlySubmittedFields() throws {
+        let detail: Detail = try Fixture.read("detail")
+        var draft = Draft(detail.project)
+        let example = "Bearer " + String(repeating: "x", count: 24)
+        draft.original["description"] = .text(example)
+        draft.values = draft.original
+        draft.values["next_action"] = .text("Review the chapter")
+        XCTAssertNil(draft.validate())
+        XCTAssertNil(draft.message().values["description"])
+        draft.values["next_action"] = .text(example)
+        XCTAssertNotNil(draft.validate())
+    }
+
+    func testComposedUnicodeChangesHaveAnIndependentReceipt() {
+        var draft = Draft(.notes, initial: ["body": .text("Café")])
+        let initial = draft.request
+        draft.values["body"] = .text("Cafe\u{301}")
+        XCTAssertNotEqual(initial, draft.request)
+        XCTAssertEqual(draft.changed["body"], .text("Cafe\u{301}"))
+        XCTAssertNotEqual(draft.changed["body"], .text("Café"))
+    }
+
     func testQuickCaptureAndRetryIdentity() throws {
         var draft = Draft(.projects)
         draft.values["name"] = .null
@@ -347,6 +369,25 @@ enum Fixture {
         }
     }
 
+    func testHandoffOnlyIncludesChosenNote() throws {
+        let detail: Detail = try Fixture.read("detail")
+        let latest = try XCTUnwrap(detail.notes.first)
+        let older = Note(id: UUID(), owner_id: latest.owner_id, project_id: latest.project_id, title: nil,
+                         body: "Older text", note_date: "2024-01-01", revision: 1, created_at: latest.created_at,
+                         updated_at: latest.updated_at)
+        let notes = [latest, older]
+        var scope = HandoffScope(notes: true)
+        XCTAssertEqual(scope.includedNotes(notes), [latest])
+        scope.selection = .single(older.id)
+        XCTAssertEqual(scope.includedNotes(notes), [older])
+        scope.selection = .single(UUID())
+        XCTAssertEqual(scope.includedNotes(notes), [])
+        scope.selection = .all
+        XCTAssertEqual(scope.includedNotes(notes), notes)
+        scope.notes = false
+        XCTAssertEqual(scope.includedNotes(notes), [])
+    }
+
     func testSharedHandoffPrivacy() throws {
         struct Example: Decodable {
             let input: String
@@ -375,6 +416,8 @@ enum Fixture {
             XCTAssertNil(webURL(value))
         }
         XCTAssertNotNil(webURL("https://example.org/path?q=1"))
+        XCTAssertNotNil(webURL("https://example.org/Пример/β?q=private"))
+        XCTAssertNil(webURL("https://example.org/\u{0000}private"))
     }
 
     func testNativeNoteFormattingAndPrivacy() throws {

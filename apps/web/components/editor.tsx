@@ -166,15 +166,17 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
       setError("Use a complete http or https address without credentials.");
       return;
     }
-    if (containsCredential(values)) {
-      setError("This looks like an API key or credential. Remove it before saving.");
-      return;
-    }
     const payload = capture
       ? { name: values.name, project_date: values.project_date }
       : expected > 0 && !isPrompt
         ? Object.fromEntries(modified)
         : values;
+    // Match the write trigger. An unrelated legacy value must never be resent
+    // or prevent a conditional edit to a different field.
+    if (containsCredential(payload)) {
+      setError("This looks like an API key or credential. Remove it before saving.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {

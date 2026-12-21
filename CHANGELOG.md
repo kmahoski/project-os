@@ -8,6 +8,8 @@
 - Show the releases using each repository, let you edit their links before removal and keep drafts recoverable when a repository disappears. A public release without its own URL flags a restricted repository destination.
 - Keep the previous page reachable after archiving the last result. Stale searches no longer open the wrong row. A partial refresh preserves successful updates and identifies unavailable data.
 - Read longer next actions and publication details on small screens, see the active sort on Mac and return to the same field after choosing **Continue Editing** on the web.
+- Choose the latest note, a specific entry or the full history in a handoff. The preview also masks common bare domains, email addresses and nested URLs. Review it for sensitive text before copying.
+- Preserve exact Unicode edits on Mac, including changes between composed and decomposed accents, and allow Unicode characters in validated web link paths.
 
 ## 0.1.0 · 2026-12-21
 

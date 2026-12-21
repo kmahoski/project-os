@@ -3,6 +3,19 @@ import Foundation
 enum Value: Codable, Hashable, Sendable {
     case text(String), list([String]), bool(Bool), object([String: Value]), null
 
+    // Swift strings compare canonically equivalent Unicode as equal. A draft
+    // and its request receipt must track the exact UTF-8 supplied by the editor.
+    static func == (lhs: Value, rhs: Value) -> Bool {
+        switch (lhs, rhs) {
+        case let (.text(a), .text(b)): a.utf8.elementsEqual(b.utf8)
+        case let (.list(a), .list(b)): a.elementsEqual(b) { $0.utf8.elementsEqual($1.utf8) }
+        case let (.object(a), .object(b)): a == b
+        case let (.bool(a), .bool(b)): a == b
+        case (.null, .null): true
+        default: false
+        }
+    }
+
     init(from decoder: Decoder) throws {
         let box = try decoder.singleValueContainer()
         if box.decodeNil() {
@@ -386,7 +399,8 @@ func webURL(_ value: String?) -> URL? {
               of: #"(?i)^https?://(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[a-f0-9:]+\])(?::[0-9]{1,5})?(?:[/?#]|$)"#,
               options: .regularExpression
           ) != nil,
-          let url = URL(string: value, encodingInvalidCharacters: false),
+          !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
+          let url = URL(string: value, encodingInvalidCharacters: true),
           ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
           let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
           (1 ... 65535).contains(url.port ?? 443) else { return nil }

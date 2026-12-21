@@ -88,6 +88,20 @@ test("handoff is explicit, editable text, independent of exact prompt copy", () 
   assert.doesNotMatch(redact(privateText), /unsafe|example|private.invalid|hidden/);
   assert.doesNotMatch(redact(privateText, true), /unsafe|example|hidden/);
 });
+test("the handoff includes one chosen note unless the full history is explicitly selected", () => {
+  const old = { ...record.notes[0], id: "older", body: "Older text" };
+  const detail = { ...record, notes: [record.notes[0], old] };
+  const scope = { ...privateDefaults, notes: true };
+  const latest = handoff(detail, scope);
+  assert.match(latest, /Private finding/);
+  assert.doesNotMatch(latest, /Older text/);
+  const selected = handoff(detail, { ...scope, noteId: old.id });
+  assert.match(selected, /Older text/);
+  assert.doesNotMatch(selected, /Private finding/);
+  assert.match(handoff(detail, { ...scope, noteId: "all" }), /Private finding[\s\S]*Older text/);
+  assert.doesNotMatch(handoff(detail, { ...scope, noteId: "missing" }), /## Notes/);
+  assert.doesNotMatch(handoff(detail, { ...privateDefaults, noteId: "all" }), /## Notes/);
+});
 test("shared previews keep Markdown syntax without exposing omitted paths or queries", () => {
   for (const { input, hidden, shared } of fixture("privacy")) {
     assert.equal(redact(input), hidden);

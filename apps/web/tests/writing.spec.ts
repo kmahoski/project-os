@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { check } from "./axe";
 import {
   button,
   capture,
@@ -6,6 +7,7 @@ import {
   edit,
   exportAll,
   field,
+  fit,
   modal,
   navigate,
   save,
@@ -95,6 +97,39 @@ test("edits, technical tokens, demand-loaded long prompts and safe Markdown", as
   await field(form, "Title").fill("Updated title");
   await save(page);
   await expect(view).toContainText("Updated title");
+  await button(view, "Add Note").click();
+  await field(form, "Title").fill("First outline");
+  await field(form, "Note Date").fill("2020-02-29");
+  await field(form, "Markdown").fill("Older ideas · draft@example.test");
+  await save(page);
+  await expect(view).toContainText("Older ideas");
+  await button(view, "Copy Handoff").click();
+  const preview = form.getByRole("textbox", { name: "Markdown Preview" });
+  const notes = field(form, "Notes");
+  const noteChoice = form.getByRole("combobox", { name: "Notes to Include" });
+  await expect(preview).not.toHaveValue(/Older ideas|OrchidMarker/);
+  await notes.check();
+  await expect(preview).toHaveValue(/OrchidMarker/);
+  await expect(preview).not.toHaveValue(/Older ideas/);
+  await noteChoice.selectOption({ index: 1 });
+  await expect(preview).toHaveValue(/Older ideas/);
+  await expect(preview).not.toHaveValue(/draft@example|OrchidMarker/);
+  await preview.fill("Manual preview edits");
+  await noteChoice.selectOption("all");
+  await button(page.locator(".confirmation"), "Cancel").click();
+  await expect(preview).toHaveValue("Manual preview edits");
+  await noteChoice.selectOption("all");
+  await button(page.locator(".confirmation"), "Discard Edits").click();
+  await expect(preview).toHaveValue(/OrchidMarker[\s\S]*Older ideas/);
+  await page.setViewportSize({ width: 320, height: 780 });
+  await fit(page);
+  await snap(page, "handoff-notes-small");
+  await check(page, "Phone handoff note choice");
+  await notes.uncheck();
+  await notes.check();
+  await expect(preview).not.toHaveValue(/Older ideas/);
+  await button(form, "Cancel").click();
+  await page.setViewportSize({ width: 1440, height: 920 });
 
   await tab(page, "Links & Repos");
   await button(view, "Add Link").click();
@@ -181,7 +216,7 @@ test("edits, technical tokens, demand-loaded long prompts and safe Markdown", as
   expect(project.platforms).toEqual(["Web", "macOS"]);
   expect(project.stack).toEqual(["C++", "C#", "Next.js", ".NET"]);
   expect(project.structure).toBe("Single Project");
-  expect(data.notes[0].body === note).toBe(true);
+  expect(data.notes.some((item) => item.body === note)).toBe(true);
   expect(data.links.length).toBe(0);
   expect(data.prompt_versions[0].body === large).toBe(true);
   expect(leaked).toBe(false);

@@ -263,7 +263,7 @@ struct Draft: Identifiable, Sendable {
     }
 
     func validate() -> String? {
-        if Handoff.containsCredential(.object(values)) {
+        if Handoff.containsCredential(.object(message().values)) {
             return "This looks like an API key or credential. Remove it before saving."
         }
         for key in ["name", "body", "channel", "label"] where values[key] != nil {

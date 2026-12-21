@@ -78,5 +78,40 @@
     "input": "Build -I/Users/example/headers\nLocal /home/username/doc\nfile:///Users/test/notes",
     "hidden": "Build -I[local path removed]\nLocal [local path removed]\n[local path removed]",
     "shared": "Build -I[local path removed]\nLocal [local path removed]\n[local path removed]"
+  },
+  {
+    "input": "Contact review.team+draft@example.test or docs.example.org/internal?foo=example.",
+    "hidden": "Contact [link omitted] or [link omitted].",
+    "shared": "Contact [link omitted] or [link omitted]."
+  },
+  {
+    "input": "Read [brief](intranet.example.test/notes) and check internal.example.dev.",
+    "hidden": "Read [brief]([link omitted]) and check [link omitted].",
+    "shared": "Read [brief]([link omitted]) and check [link omitted]."
+  },
+  {
+    "input": "https://docs.example.test/redirect/https://other.example.test/secret\nhttps://example.org/users/contact@example.org",
+    "hidden": "[link omitted]\n[link omitted]",
+    "shared": "[link omitted]\n[link omitted]"
+  },
+  {
+    "input": "See [chapter](https://example.org/Пример/β?q=private#anchor).",
+    "hidden": "See [chapter]([link omitted]).",
+    "shared": "See [chapter](https://example.org/Пример/β)."
+  },
+  {
+    "input": "Keep README.md, script.ts and C#. Reach _https://docs.example.test/a?x=private",
+    "hidden": "Keep README.md, script.ts and C#. Reach _[link omitted]",
+    "shared": "Keep README.md, script.ts and C#. Reach _https://docs.example.test/a"
+  },
+  {
+    "input": "Мојата белешка: пример@example.org. /Users/person/Notes",
+    "hidden": "Мојата белешка: [link omitted]. [local path removed]",
+    "shared": "Мојата белешка: [link omitted]. [local path removed]"
+  },
+  {
+    "input": "Mail results to <team@example.test> and see https://example.org/u/team%40example.test",
+    "hidden": "Mail results to <[link omitted]> and see [link omitted]",
+    "shared": "Mail results to <[link omitted]> and see [link omitted]"
   }
 ]

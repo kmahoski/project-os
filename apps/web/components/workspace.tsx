@@ -732,7 +732,14 @@ function Shell({
           commit={save}
         />
       )}
-      {preview && <HandoffModal detail={preview} close={() => setPreview(undefined)} copy={copy} />}
+      {preview && (
+        <HandoffModal
+          hasEnded={hasEnded}
+          detail={preview}
+          close={() => setPreview(undefined)}
+          copy={copy}
+        />
+      )}
       {confirmation && (
         <ConfirmDialog
           {...confirmation}

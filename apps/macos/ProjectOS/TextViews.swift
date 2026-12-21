@@ -224,6 +224,17 @@ struct HandoffSheet: View {
                 Toggle("Prompt Text", isOn: binding(\.prompt)).disabled(detail.prompts.isEmpty)
                 Toggle("Private Links", isOn: binding(\.links))
             }
+            if scope.notes && detail.notes.count > 1 {
+                Picker("Notes to Include", selection: binding(\.selection)) {
+                    ForEach(Array(detail.notes.enumerated()), id: \.element.id) { index, note in
+                        let title = note.title ?? "Note " + String(detail.notes.count - index)
+                        let label = (index == 0 ? "Latest · " : "") + Day.label(note.note_date) + " · " + title
+                        Text(label).lineLimit(1).tag(index == 0 ? HandoffScope.Selection.latest : .single(note.id))
+                    }
+                    Divider()
+                    Text("All \(detail.notes.count) notes").tag(HandoffScope.Selection.all)
+                }
+            }
             if !ready {
                 if failure {
                     Banner(text: "Couldn’t load this prompt.", icon: "exclamationmark.triangle") {
@@ -283,6 +294,7 @@ struct HandoffSheet: View {
             Button("Discard Edits", role: .destructive) {
                 custom = nil
                 if let next {
+                    copyFailed = false
                     scope = next
                 } else {
                     model.handoff = nil
@@ -291,14 +303,18 @@ struct HandoffSheet: View {
         }
     }
 
-    private func binding(_ path: WritableKeyPath<HandoffScope, Bool>) -> Binding<Bool> {
+    private func binding<T>(_ path: WritableKeyPath<HandoffScope, T>) -> Binding<T> {
         Binding(get: { scope[keyPath: path] }, set: { checked in
             var updated = scope
             updated[keyPath: path] = checked
+            if !updated.notes {
+                updated.selection = .latest
+            }
             if custom != nil {
                 next = updated
                 discard = true
             } else {
+                copyFailed = false
                 scope = updated
             }
         })

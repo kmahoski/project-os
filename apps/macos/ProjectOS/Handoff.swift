@@ -4,6 +4,17 @@ struct HandoffScope: Equatable, Sendable {
     var notes = false
     var prompt = false
     var links = false
+    enum Selection: Hashable, Sendable { case latest, single(UUID), all }
+    var selection = Selection.latest
+
+    func includedNotes(_ history: [Note]) -> [Note] {
+        guard notes else { return [] }
+        switch selection {
+        case .latest: return Array(history.prefix(1))
+        case let .single(id): return history.filter { $0.id == id }
+        case .all: return history
+        }
+    }
 }
 
 enum Handoff {
@@ -23,8 +34,9 @@ enum Handoff {
         var sections: [String?] = ["# " + p.name, p.description, "Status · " + p.status.rawValue,
                                    p.stack.isEmpty ? nil : "Stack · " + p.stack.joined(separator: ", "),
                                    p.next_action.map { "## Next Action\n" + $0 }]
-        if scope.notes && !detail.notes.isEmpty {
-            let notes = detail.notes
+        let included = scope.includedNotes(detail.notes)
+        if !included.isEmpty {
+            let notes = included
                 .map { [$0.note_date, $0.title, $0.body].compactMap { $0 }.joined(separator: "\n") }
             sections.append("## Notes\n" + notes.joined(separator: "\n\n"))
         }
@@ -65,7 +77,14 @@ enum Handoff {
             return "[link omitted]" + suffix
         }
         let clean = String(value.prefix { $0 != "?" && $0 != "#" })
-        if clean.range(of: credentialLine, options: [.regularExpression, .caseInsensitive]) != nil {
+        guard let scheme = clean.range(of: "://") else { return "[link omitted]" + suffix }
+        let destination = clean[scheme.upperBound...]
+        if destination.range(
+            of: #"(?:[a-z][a-z0-9+.-]{0,31}://|mailto:|@|%40)"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil ||
+            clean.range(of: credentialLine, options: [.regularExpression, .caseInsensitive]) != nil
+        {
             return "[link omitted]" + suffix
         }
         return clean + suffix
@@ -73,7 +92,7 @@ enum Handoff {
 
     // Use one pass so paths in safe links (such as /home/ or /users/) are
     // never mistaken for a local folder. A secret assignment masks its value.
-    private static let privateLink = #"(?:\b(?!file:)[a-z][a-z0-9+.-]{0,31}:\/\/|(?<![\w:/])\/\/|\b(?:mailto:|www\.|(?:git|hg)@))[^\s<>]+"#
+    private static let privateLink = #"(?:https?://|\b(?!file:)[a-z][a-z0-9+.-]{0,31}://|(?<![\w:/])//|\b(?:mailto:|www\.|(?:git|hg)@)|(?<![\p{L}\p{N}\p{M}._%+'-])[\p{L}\p{N}\p{M}._%+'-]{1,128}@[\p{L}\p{N}\p{M}-]{1,63}(?:\.[\p{L}\p{N}\p{M}-]{1,63})+|(?<![\w.-])(?:[a-z0-9-]{1,63}\.){1,16}(?:[a-z]{2,63}(?=[/?#]|:[0-9])|(?:com|org|net|edu|gov|io|dev|test|invalid|internal|local)\b))[^\s<>]*"#
     private static let devicePath = #"(?:\bfile:\/|(?:~[\w.-]*|\.\.?|/Users|/Volumes|/home|/private|/tmp|/var|/opt|/etc|/usr|/Library|/Applications|/mnt|/srv)/|\b[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|(?<![\w:/])/(?!/)[^\s/]+/)[^\r\n]*"#
     private static let credentialLine = #"(?:(?:\b|_)(?:password|passwd|secret|token|api[_-]?key|authorization|access[_-]?key|(?:auth|id|access|refresh)[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key)["']?\s*[:=]\s*|\bbearer\s+|\b(?:sb_secret_|sk-|sk_live_|rk_live_|gh[pousr]_|github_pat_|npm_|xox[baprs]-|AKIA[A-Z0-9]{16}|AIza[a-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]+\.))[^\r\n]*"#
     private static let sensitiveText = try? NSRegularExpression(
