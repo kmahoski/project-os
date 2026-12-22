@@ -7,6 +7,7 @@ import {
   edit,
   exportAll,
   field,
+  fit,
   modal,
   save,
   signIn,
@@ -121,11 +122,30 @@ test("two editors keep their own drafts, merge deliberately and retry safely", a
   await field(modal(page), "Description").fill("Shared description from the first window");
   await save(page);
   await expect(detail(page)).toContainText("Write the figure legend");
-  if (await button(modal(peer), "Save").isEnabled()) await button(modal(peer), "Save").click();
+  // Exercise a conditional save even if the peer hasn't refreshed yet.
+  await action(peer).press("Control+Enter");
   await expect(modal(peer)).toContainText("A Newer Version Is Available");
   await expect(modal(peer).locator(".conflict")).toContainText("Write the figure legend");
   await expect(action(peer)).toHaveValue("Edited in another window");
   await snap(peer, "conflict-review");
+  await peer.setViewportSize({ width: 320, height: 510 });
+  const newer = modal(peer).getByRole("heading", { name: "A Newer Version Is Available" });
+  await action(peer).focus();
+  await modal(peer)
+    .locator(".modal-body")
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(newer).not.toBeInViewport();
+  await expect(button(modal(peer), "Review Changes")).toBeInViewport();
+  await button(modal(peer), "Review Changes").click();
+  await expect(newer).toBeFocused();
+  await expect(newer).toBeInViewport();
+  await expect(button(modal(peer), "Save")).toBeDisabled();
+  await expect(button(modal(peer), "Merge Changes")).toBeInViewport();
+  await expect(action(peer)).toHaveValue("Edited in another window");
+  await fit(peer);
+  await check(peer, "Review concurrent edits on phone");
+  await snap(peer, "conflict-phone");
+  await peer.setViewportSize({ width: 1440, height: 920 });
   await button(modal(peer), "Merge Changes").click();
   await expect(action(peer)).toHaveValue("Edited in another window");
   await expect(modal(peer).getByRole("textbox", { name: "Description" })).toHaveValue(
@@ -215,6 +235,8 @@ test("two editors keep their own drafts, merge deliberately and retry safely", a
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const recover = button(modal(page), "Use as New Note");
   await expect(recover).toBeVisible();
+  await field(modal(page), "Title").press("Control+Enter");
+  await expect(modal(page).getByRole("heading", { name: "Removed on Another Device" })).toBeFocused();
   await expect(draft).toHaveValue(revised);
   await snap(page, "recover-note");
   await check(page, "Removed note recovery");

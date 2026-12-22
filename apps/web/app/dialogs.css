@@ -307,6 +307,16 @@ button.destructive:hover:not(:disabled) {
   color: inherit;
   margin-bottom: 7px;
 }
+.modal-body select[aria-invalid="true"] {
+  scroll-margin-block-start: 34px;
+}
+#release-link-hint .notice {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.conflict h3 {
+  scroll-margin-block-start: 14px;
+}
 .conflict details {
   margin: 10px 0;
 }

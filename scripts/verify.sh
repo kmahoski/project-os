@@ -10,6 +10,7 @@ run_checked() {
 }
 
 run_checked pnpm exec supabase config validate
+node --test scripts/stack.test.mjs
 pnpm types:check
 pnpm test:sql
 pnpm test:restore

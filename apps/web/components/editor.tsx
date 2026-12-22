@@ -55,6 +55,8 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   const body = useRef<HTMLDivElement>(null);
   const resume = useRef<HTMLButtonElement>(null);
   const previousControl = useRef<HTMLElement>(null);
+  const conflictTitle = useRef<HTMLHeadingElement>(null);
+  const repositoryChoice = useRef<HTMLSelectElement>(null);
   useLayoutEffect(() => {
     if (leaving) resume.current?.focus();
     else if (previousControl.current?.isConnected) previousControl.current.focus();
@@ -90,6 +92,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     ? record?.repositories.find((repo) => repo.id === repositoryId)
     : undefined;
   const unresolvedRepository = !!repositoryId && !repository;
+  const missingRepository = unresolvedRepository && !replay && detail.isSuccess;
   const promptAlreadySaved = isPrompt && !!record?.prompts.some((p) => p.id === id);
   const stale =
     race ||
@@ -102,6 +105,30 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     busy || (!replay && (stale || unresolvedRepository)) || (!isPrompt && expected > 0 && !modified.length);
   const removed =
     stale && !replay && !detail.isFetching && !detail.isError && canRecover(draft, record, options);
+  const showError = !!error && !stale && !missingRepository;
+  const reviewLabel = replay
+    ? undefined
+    : stale
+      ? removed
+        ? "Review Removal"
+        : "Review Changes"
+      : unresolvedRepository && !detail.isPending
+        ? "Review Link"
+        : undefined;
+  const [visibleIssue, setVisibleIssue] = useState<string>();
+  const reviewAction = visibleIssue === reviewLabel ? undefined : reviewLabel;
+  useLayoutEffect(() => {
+    const target = stale ? conflictTitle.current : repositoryChoice.current;
+    if (!reviewLabel || !target || leaving) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setVisibleIssue(entry.intersectionRatio >= 0.95 ? reviewLabel : undefined);
+      },
+      { root: body.current, threshold: 0.95 },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [reviewLabel, stale, leaving]);
   const checkReceipt =
     !isPrompt && !!draft.pending && !replay && expected > 0 && actual !== undefined && actual !== expected;
   const receipt = useQuery({
@@ -144,8 +171,17 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     setError("");
     setRace(false);
   }
+  function reviewIssue() {
+    // Background refreshes can discover a conflict outside the visible part
+    // of the editor. Keep typing uninterrupted until the user asks to review.
+    if (busy) return;
+    const target = stale ? conflictTitle.current : repositoryChoice.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (reviewLabel) return reviewIssue();
     if (cannotSubmit) return;
     if (kind === "projects" && (!values.project_date || !String(values.name ?? "").trim())) {
       update({ ...draft, tab: "Overview" });
@@ -346,7 +382,8 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
             !reload
           ) {
             event.preventDefault();
-            event.currentTarget.requestSubmit();
+            if (reviewLabel) reviewIssue();
+            else event.currentTarget.requestSubmit();
           }
         }}
       >
@@ -365,7 +402,9 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
           )}
           {removed && (
             <div className="conflict" role="alert">
-              <h3>Removed on Another Device</h3>
+              <h3 tabIndex={-1} ref={conflictTitle}>
+                Removed on Another Device
+              </h3>
               <p>
                 Your draft is still here. You can use it to create a new record and review it before saving.
               </p>
@@ -383,11 +422,10 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
           )}
           {stale && !replay && !removed && (
             <div className="conflict" role="alert">
-              <h3>A Newer Version Is Available</h3>
-              <p>
-                Your draft is unchanged. Merge keeps your edited fields and takes the other fields from the
-                server. Review before saving.
-              </p>
+              <h3 tabIndex={-1} ref={conflictTitle}>
+                A Newer Version Is Available
+              </h3>
+              <p>Review the saved fields below. Merge keeps your edits and updates the other fields.</p>
               {checking ? (
                 receipt.isError ? (
                   <Notice retry={() => void receipt.refetch()}>
@@ -600,8 +638,9 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                   <label>
                     Linked Repository
                     <select
+                      ref={repositoryChoice}
                       value={repositoryId}
-                      aria-invalid={unresolvedRepository && !replay && detail.isSuccess}
+                      aria-invalid={missingRepository}
                       aria-describedby="release-link-hint"
                       onChange={(e) => set("repository_id", e.target.value || null)}
                     >
@@ -625,30 +664,42 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                     </select>
                   </label>
                 </div>
+                {missingRepository && (
+                  <div id="release-link-hint">
+                    <Notice>
+                      This repository is unavailable. Choose another or unlink it.
+                      <button
+                        className="quiet"
+                        type="button"
+                        onClick={() => {
+                          set("repository_id", null);
+                          repositoryChoice.current?.focus();
+                        }}
+                      >
+                        Unlink Repository
+                      </button>
+                    </Notice>
+                  </div>
+                )}
                 {text("url", "Release URL", {
                   type: "url",
                   placeholder: repository ? "Uses the linked repository URL" : "Optional",
                 })}
-                <div id="release-link-hint">
-                  {unresolvedRepository && !replay && detail.isSuccess ? (
-                    <Notice>
-                      This repository is no longer available. Choose another or{" "}
-                      <button className="quiet" type="button" onClick={() => set("repository_id", null)}>
-                        Unlink Repository
-                      </button>
-                    </Notice>
-                  ) : repository &&
+                {!missingRepository && (
+                  <div id="release-link-hint">
+                    {repository &&
                     repository.visibility !== "Public" &&
                     values.visibility === "Public" &&
                     !String(values.url ?? "").trim() ? (
-                    <p className="hint" role="status">
-                      This public release uses a repository marked {repository.visibility}. Add a public
-                      release URL for readers. Repository access won’t change.
-                    </p>
-                  ) : (
-                    <p className="hint">This records a release. Nothing will be published or deployed.</p>
-                  )}
-                </div>
+                      <p className="hint" role="status">
+                        This public release uses a repository marked {repository.visibility}. Add a public
+                        release URL for readers. Repository access won’t change.
+                      </p>
+                    ) : (
+                      <p className="hint">This records a release. Nothing will be published or deployed.</p>
+                    )}
+                  </div>
+                )}
               </>
             )}
             {kind === "saved_filters" && (
@@ -659,9 +710,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
             )}
           </fieldset>
         </div>
-        {error && !stale && !(unresolvedRepository && detail.isSuccess) && (
-          <Notice>{error} Your draft is still here.</Notice>
-        )}
+        {showError && <Notice>{error} Your draft is still here.</Notice>}
         <footer>
           {unsaved && (
             <button type="button" className="ghost mr-auto" disabled={busy} onClick={() => close(true)}>
@@ -673,19 +722,21 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
           </button>
           <button
             className="primary"
-            title="Save with ⌘ Enter or Ctrl Enter"
+            title={reviewAction ?? "Save with ⌘ Enter or Ctrl Enter"}
             aria-keyshortcuts="Meta+Enter Control+Enter"
-            disabled={cannotSubmit}
+            formNoValidate={!!reviewAction}
+            disabled={reviewAction ? busy : cannotSubmit}
           >
             <Busy busy={busy}>
-              <Save />
-              {error || replay
-                ? "Retry"
-                : capture
-                  ? "Create Project"
-                  : isPrompt
-                    ? "Save Version " + (expected + 1)
-                    : "Save"}
+              {!reviewAction && <Save />}
+              {reviewAction ??
+                (showError || replay
+                  ? "Retry"
+                  : capture
+                    ? "Create Project"
+                    : isPrompt
+                      ? "Save Version " + (expected + 1)
+                      : "Save")}
             </Busy>
           </button>
         </footer>

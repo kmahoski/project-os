@@ -34,6 +34,17 @@ The local project ID is `project-os-demo`. The API listens on `127.0.0.1:57321`,
 
 `pnpm db:seed` creates `.env.test.local` at the root. Open that file privately to see the password paired with `studio@example.test`. Sign in with this same address in both clients. `peer@example.test` has an independent workspace. Run the seed again to confirm it leaves existing projects and saved views alone. Keep the credentials file as long as the local stack exists. Never paste it into logs, bug reports or chat.
 
+### Working on a Git Branch
+
+The pinned CLI selects local stacks by checkout and branch. If switching branches leaves the existing development stack on `main`, you can select it explicitly for local checks.
+
+```bash
+PROJECT_OS_LOCAL_BRANCH=main pnpm types:check
+PROJECT_OS_LOCAL_BRANCH=main pnpm verify
+```
+
+This option requires one existing stack for that branch in this checkout. It refuses a missing or ambiguous selection. Set it per command. It applies to local setup, migrations, tests and stop commands, so a migration would change the selected branch’s local database. Keep experimental schema changes on a separate local stack. Unset the option to use the current branch as usual.
+
 ## Run the Native App
 
 ```sh

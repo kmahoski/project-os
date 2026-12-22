@@ -3,6 +3,26 @@ import { readFileSync, existsSync, writeFileSync, lstatSync, renameSync, rmSync 
 import { parseEnv } from "node:util";
 import { randomBytes, randomUUID } from "node:crypto";
 
+// The local CLI keeps one stack per checkout and Git branch. The explicit
+// branch option can reuse an existing stack, never select a sibling project.
+export function localStackID(stacks, branch) {
+  const candidates = stacks.filter(
+    (entry) => entry.project_root === process.cwd() && entry.branch_context === "refs/heads/" + branch,
+  );
+  const id = candidates[0]?.id;
+  if (
+    candidates.length !== 1 ||
+    typeof id !== "string" ||
+    !/^[a-f0-9]{64}$/.test(id) ||
+    stacks.some((entry) => entry.name === id)
+  ) {
+    throw new Error(
+      "Expected exactly one existing local stack for PROJECT_OS_LOCAL_BRANCH in this checkout.",
+    );
+  }
+  return id;
+}
+
 export function cli(...args) {
   const env = { ...process.env, SUPABASE_TELEMETRY_DISABLED: "true" };
   for (const key of [
@@ -14,13 +34,18 @@ export function cli(...args) {
     "SUPABASE_WORKDIR",
   ])
     delete env[key];
+  const branch = process.env.PROJECT_OS_LOCAL_BRANCH;
+  if (branch && args[0] !== "stack") {
+    const { stacks } = JSON.parse(cli("stack", "list", "--output-format", "json"));
+    env.SUPABASE_STACK = localStackID(stacks, branch);
+  }
   const res = spawnSync("supabase", args, { encoding: "utf8", env, maxBuffer: 10 * 1024 * 1024 });
   if (res.status !== 0) {
     // CLI output may contain keys or connection strings.
     throw new Error(
       "Local CLI failed (" +
         args.join(" ") +
-        "). Check installation, config, runtime and ports. Run the CLI locally for diagnostics.",
+        "). Check installation, config, local branch, runtime and ports. See docs/SETUP.md.",
     );
   }
   return res.stdout;

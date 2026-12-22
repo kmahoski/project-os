@@ -455,3 +455,12 @@
     padding-inline: 9px;
   }
 }
+@media (max-width: 370px) {
+  .modal footer:has(.mr-auto) .primary[formnovalidate] {
+    flex: 1 0 100%;
+  }
+  .conflict dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
