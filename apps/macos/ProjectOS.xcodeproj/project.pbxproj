@@ -22,11 +22,11 @@
 		795A7B6FF5B4B90895D16BBB /* ProjectOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB63BC4B0FE5B0B5922398FB /* ProjectOSApp.swift */; };
 		7B3463D47D09DE47CD55F7E2 /* LocalFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A336DC3E7E72A4ADBDE793 /* LocalFolder.swift */; };
 		8EF6B6B1ACCF5B33C92EB4F7 /* SharedDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9134560609EB9A63B32D928 /* SharedDraftTests.swift */; };
-		9B0CD86560FC265AF774FF27 /* contracts in Resources */ = {isa = PBXBuildFile; fileRef = 0260E50E616915DCD3B34527 /* contracts */; };
 		9C11EDE05F8D9EE04C30001A /* Handoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19ECDCB6FCC04B5DE1A56CF2 /* Handoff.swift */; };
 		B0EF89A6560549BBA9E0A798 /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9930B7F798603BAA2195D1E /* MainWindow.swift */; };
 		B8AE5E48682467ED0B98A11E /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = D3250880B5D5ECD7F946E2DB /* Supabase */; };
 		B97A82772FF26B68F413D0A6 /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = C837C6BF9F87091333B541AD /* Service.swift */; };
+		C943BCE5C5041F9F5C3D20F3 /* contracts in Resources */ = {isa = PBXBuildFile; fileRef = BEB88BB1FB2FFF8E4578FA21 /* contracts */; };
 		CAFFF0C8EAB6793D291EC942 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 919B0599E107E2A2D203EC53 /* Library.swift */; };
 		DB10FD164DE0630D9DD8C8F5 /* QuickOpen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35A72B8311E9601F2F4766F /* QuickOpen.swift */; };
 		E9DB37B225DA48C33EAC0B5E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55575BDAEE954A3827F66ED0 /* RootView.swift */; };
@@ -44,7 +44,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		0260E50E616915DCD3B34527 /* contracts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = contracts; path = ../../contracts; sourceTree = SOURCE_ROOT; };
 		1149C85549DAE9B19493D49B /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		115C4BD277D4DF1AFEB511D8 /* ProjectOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ProjectOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		19ECDCB6FCC04B5DE1A56CF2 /* Handoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Handoff.swift; sourceTree = "<group>"; };
@@ -61,6 +60,7 @@
 		B80A224F487F4DA581842909 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		BB63BC4B0FE5B0B5922398FB /* ProjectOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectOSApp.swift; sourceTree = "<group>"; };
 		BD5121F88BBDE21BE088F9D9 /* Domain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domain.swift; sourceTree = "<group>"; };
+		BEB88BB1FB2FFF8E4578FA21 /* contracts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = contracts; path = ../../contracts; sourceTree = SOURCE_ROOT; };
 		C11623DFA574BE1E1DCD5E8D /* ProjectDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDetail.swift; sourceTree = "<group>"; };
 		C837C6BF9F87091333B541AD /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
 		C88F20B62006C59C14F259C3 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
@@ -85,15 +85,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		1E98C3FAF902D69EA4CCB7D5 /* Project-OS-Public */ = {
-			isa = PBXGroup;
-			children = (
-				0260E50E616915DCD3B34527 /* contracts */,
-			);
-			name = "Project-OS-Public";
-			path = ../..;
-			sourceTree = "<group>";
-		};
 		63976262845A3C446A3C3DBE /* ProjectOSTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -109,7 +100,7 @@
 			isa = PBXGroup;
 			children = (
 				FD392C15F2DC27282ABAFFA7 /* Config */,
-				1E98C3FAF902D69EA4CCB7D5 /* Project-OS-Public */,
+				BF3E523AF5C8AB90D793ED62 /* Project-OS */,
 				A667F7019A824EAE459FD461 /* ProjectOS */,
 				63976262845A3C446A3C3DBE /* ProjectOSTests */,
 				FCFE60DA28D524B4CD14B9AA /* Products */,
@@ -139,6 +130,15 @@
 				B80A224F487F4DA581842909 /* Workspace.swift */,
 			);
 			path = ProjectOS;
+			sourceTree = "<group>";
+		};
+		BF3E523AF5C8AB90D793ED62 /* Project-OS */ = {
+			isa = PBXGroup;
+			children = (
+				BEB88BB1FB2FFF8E4578FA21 /* contracts */,
+			);
+			name = "Project-OS";
+			path = ../..;
 			sourceTree = "<group>";
 		};
 		FCFE60DA28D524B4CD14B9AA /* Products */ = {
@@ -254,7 +254,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9B0CD86560FC265AF774FF27 /* contracts in Resources */,
+				C943BCE5C5041F9F5C3D20F3 /* contracts in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -343,7 +343,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -364,7 +364,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -429,7 +429,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -450,7 +450,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -514,7 +514,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -529,7 +529,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
