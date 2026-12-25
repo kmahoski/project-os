@@ -64,8 +64,10 @@ export const api = {
   async detail(id: string) {
     return result<Detail | null>(await browser().rpc("project_detail", { p_id: id }));
   },
-  async prompt(id: string) {
-    return result<PromptVersion>(await browser().from("prompt_versions").select("*").eq("id", id).single());
+  async prompt(id: string, signal: AbortSignal) {
+    return result<PromptVersion>(
+      await browser().from("prompt_versions").select("*").eq("id", id).abortSignal(signal).single(),
+    );
   },
   async options() {
     return result<WorkspaceOptions>(await browser().rpc("workspace_options", {}));
@@ -89,7 +91,7 @@ export const api = {
 export function usePrompt(id?: string) {
   return useQuery({
     queryKey: ["prompt", id],
-    queryFn: () => api.prompt(id!),
+    queryFn: ({ signal }) => api.prompt(id!, signal),
     enabled: !!id,
     gcTime: 0,
     staleTime: "static",

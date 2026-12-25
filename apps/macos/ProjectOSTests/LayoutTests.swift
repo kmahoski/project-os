@@ -248,7 +248,7 @@ import XCTest
             query: "1.2",
             channel: "GitHub",
             visibility: "Private",
-            state: "Upcoming"
+            state: "Ready", window: .upcoming
         )
         try await inspect(ProjectLibrary(), model, size: .init(width: 316, height: 530),
                           dark: false, title: "Filtered Queue")
@@ -282,9 +282,11 @@ import XCTest
         model.account = nil
         try await inspect(Login(), model, size: compact, dark: false, title: "Sign In")
     }
+}
 
-    private func inspect(_ content: some View, _ model: Workspace, size: NSSize,
-                         dark: Bool, title: String) async throws
+@MainActor extension XCTestCase {
+    func inspect(_ content: some View, _ model: Workspace, size: NSSize,
+                 dark: Bool, title: String, settle: Duration = .milliseconds(260)) async throws
     {
         let scheme = dark ? ColorScheme.dark : ColorScheme.light
         let view = NSHostingView(rootView: content.environment(model)
@@ -303,7 +305,7 @@ import XCTest
         window.center()
         window.orderFront(nil)
         defer { window.close() }
-        try await Task.sleep(for: .milliseconds(260))
+        try await Task.sleep(for: settle)
         view.layoutSubtreeIfNeeded()
         XCTAssertEqual(view.bounds.width, size.width, accuracy: 1)
         XCTAssertEqual(view.bounds.height, size.height, accuracy: 1)

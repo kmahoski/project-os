@@ -12,9 +12,17 @@ extension ProjectAPI {
     }
 }
 
+private enum JumpScope: String, CaseIterable {
+    case all = "All"
+    case releases = "Releases"
+    case views = "Views"
+    case drafts = "Drafts"
+}
+
 struct QuickOpen: View {
     @Environment(Workspace.self) private var model
     @State private var query = ""
+    @State private var scope: JumpScope = .all
     @State private var fetched = ""
     @State private var matches: [Summary] = []
     @State private var retry = 0
@@ -24,12 +32,16 @@ struct QuickOpen: View {
 
     private enum Result: Identifiable {
         case project(Summary)
+        case release(QueueItem)
+        case draft(Draft)
         case saved(SavedFilter)
         case destination(Destination)
 
         var id: String {
             switch self {
             case let .project(item): "project-" + item.id.uuidString
+            case let .release(item): "release-" + item.id.uuidString
+            case let .draft(item): "draft-" + item.id.uuidString
             case let .saved(view): "saved-" + view.id.uuidString
             case let .destination(target): target.rawValue
             }
@@ -41,42 +53,72 @@ struct QuickOpen: View {
     }
 
     private var searching: Bool {
-        !term.isEmpty && term != fetched
+        scope == .all && !term.isEmpty && term != fetched
     }
 
     private var results: [Result] {
-        var items = (term.isEmpty ? model.recent : searching ? [] : matches).map(Result.project)
-        let views = model.options.saved_filters
-            .filter { term.isEmpty || $0.name.localizedCaseInsensitiveContains(term) }
-        items += views.map(Result.saved)
-        items += Destination.allCases.filter { term.isEmpty || $0.rawValue.localizedCaseInsensitiveContains(term) }
-            .map(Result.destination)
+        var items: [Result] = []
+        if scope == .all {
+            items = (term.isEmpty ? model.recent : searching ? [] : matches).map(Result.project)
+        }
+        if scope == .all || scope == .views {
+            items += model.options.saved_filters.filter {
+                term.isEmpty || $0.name.localizedCaseInsensitiveContains(term)
+            }.map(Result.saved)
+        }
+        if scope == .all || scope == .drafts {
+            items += model.drafts.filter {
+                term.isEmpty || $0.sidebarTitle.localizedCaseInsensitiveContains(term)
+            }.map(Result.draft)
+        }
+        if scope == .all {
+            items += Destination.allCases.filter {
+                term.isEmpty || $0.rawValue.localizedCaseInsensitiveContains(term)
+            }.map(Result.destination)
+        }
+        if scope == .releases || (scope == .all && !term.isEmpty && !searching) {
+            let terms = term.lowercased().split(whereSeparator: \.isWhitespace)
+            let releases = model.queue.filter { $0.matches(terms, includeProject: scope == .releases) }
+            items += releases.prefix(scope == .all ? 6 : releases.count).map(Result.release)
+        }
         return items
     }
 
     var body: some View {
+        let results = self.results
         VStack(alignment: .leading, spacing: 0) {
-            JumpSearchField(text: $query, move: move, open: {
+            JumpSearchField(text: $query, scope: scope, move: move, open: {
                 if searching {
                     pendingOpen = term
                     return
                 }
                 guard results.indices.contains(selected) else { return }
-                choose(results[selected])
+                if case let .saved(view) = results[selected],
+                   NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+                {
+                    model.jump(to: Draft(view))
+                } else {
+                    choose(results[selected])
+                }
             }, close: { model.showingJump = false })
-                .frame(height: 30).padding(16)
+                .frame(height: 30).padding(.horizontal, 16).padding(.top, 14)
+            Picker("Search in", selection: $scope) {
+                ForEach(JumpScope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 9)
             Divider()
             ScrollViewReader { reader in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         if searching {
                             ProgressView("Finding Projects…").controlSize(.small).padding(10)
-                        } else if failed && !term.isEmpty {
+                        } else if scope == .all && failed && !term.isEmpty {
                             Banner(text: "Couldn’t search projects.", icon: "wifi.exclamationmark") {
                                 Button("Retry") { retry += 1 }
                             }
                         } else if results.isEmpty {
-                            Text("No matching projects or views.").foregroundStyle(.secondary).padding(12)
+                            Text(scope == .drafts && term
+                                .isEmpty ? "No kept drafts in this session." : "No matching results.")
+                                .foregroundStyle(.secondary).padding(12)
                         }
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
                             row(item, index: index).id(item.id)
@@ -99,6 +141,9 @@ struct QuickOpen: View {
             HStack(spacing: 14) {
                 Text("↑↓  Navigate")
                 Text("↩  Open")
+                if results.indices.contains(selected), case let .saved(view) = results[selected] {
+                    Button("Rename…") { model.jump(to: Draft(view)) }.keyboardShortcut(.return, modifiers: .shift)
+                }
                 Spacer()
                 Button("Cancel") { model.showingJump = false }.keyboardShortcut(.cancelAction)
             }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 10)
@@ -108,7 +153,11 @@ struct QuickOpen: View {
                     pendingOpen = nil
                 }
             }
-            .task(id: [term, String(retry)]) { await update(term) }
+            .onChange(of: scope) { _, _ in
+                pendingOpen = nil
+                selected = 0
+            }
+            .task(id: [term, scope.rawValue, String(retry)]) { await update(term) }
     }
 
     private func row(_ item: Result, index: Int) -> some View {
@@ -124,6 +173,19 @@ struct QuickOpen: View {
                             .compactMap { $0 }.joined(separator: " · ")).font(.callout)
                             .foregroundStyle(.secondary).lineLimit(1)
                     }
+                case let .release(item):
+                    let r = item.release
+                    Image(systemName: "paperplane").frame(width: 32)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text([r.label, r.format, r.version].compactMap { $0 }.joined(separator: " · "))
+                            .fontWeight(.medium).lineLimit(1)
+                        Text([item.projectName, r.channel, r.state.rawValue].joined(separator: " · "))
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                case let .draft(draft):
+                    Image(systemName: "pencil.line").frame(width: 32)
+                    Text(verbatim: draft.sidebarTitle).lineLimit(1)
+                    Text("Kept draft").font(.callout).foregroundStyle(.secondary)
                 case let .saved(view):
                     Image(systemName: "bookmark").frame(width: 32)
                     Text(view.name).lineLimit(1)
@@ -145,7 +207,12 @@ struct QuickOpen: View {
     }
 
     private func update(_ value: String) async {
-        guard !value.isEmpty, let service = model.api else { return }
+        guard scope == .all, !value.isEmpty, let service = model.api else {
+            fetched = ""
+            matches = []
+            failed = false
+            return
+        }
         do {
             try await Task.sleep(for: .milliseconds(160))
             let list = try await service.quickMatches(value)
@@ -175,6 +242,8 @@ struct QuickOpen: View {
         model.showingJump = false
         switch item {
         case let .project(project): model.jump(to: project)
+        case let .release(item): model.jump(to: item)
+        case let .draft(draft): model.jump(to: draft)
         case let .destination(destination): model.navigate(destination)
         case let .saved(view): model.openView(view)
         }
@@ -185,6 +254,7 @@ struct QuickOpen: View {
 /// move through the results. The default field editor otherwise consumes them.
 private struct JumpSearchField: NSViewRepresentable {
     @Binding var text: String
+    let scope: JumpScope
     let move: (Int) -> Void
     let open: () -> Void
     let close: () -> Void
@@ -222,7 +292,7 @@ private struct JumpSearchField: NSViewRepresentable {
         let search = NSSearchField()
         search.controlSize = .large
         search.font = .systemFont(ofSize: 14)
-        search.placeholderString = "Find a project or saved view"
+        search.placeholderString = "Find a project, release or saved view"
         search.setAccessibilityLabel("Search or Jump")
         search.delegate = context.coordinator
         search.maximumRecents = 0
@@ -232,6 +302,11 @@ private struct JumpSearchField: NSViewRepresentable {
     }
 
     func updateNSView(_ search: NSSearchField, context: Context) {
+        if context.coordinator.parent.scope != scope {
+            search.placeholderString = scope == .all ? "Find a project, release or saved view" : "Search " + scope
+                .rawValue.lowercased()
+            DispatchQueue.main.async { search.window?.makeFirstResponder(search) }
+        }
         context.coordinator.parent = self
         if search.stringValue != text {
             search.stringValue = text

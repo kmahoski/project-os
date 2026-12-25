@@ -213,6 +213,30 @@ button.destructive:hover:not(:disabled) {
 .palette .modal-body {
   padding: 14px;
 }
+.jump-scopes {
+  display: flex;
+  gap: 3px;
+  margin: 9px 0 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.jump-scopes button {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 4px 9px;
+}
+.jump-scopes button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.jump-scopes button[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--selected);
+}
 .palette [role="listbox"] {
   margin-top: 12px;
   max-height: 45dvh;
@@ -252,6 +276,7 @@ button.destructive:hover:not(:disabled) {
   font-size: 13px;
 }
 .palette .command-hints {
+  flex-wrap: wrap;
   justify-content: flex-start;
   padding: 12px 18px;
   gap: 18px;

@@ -337,6 +337,13 @@ private struct ProjectList: View {
                     model.filters[flag: "deep"] = $0
                     model.loadList(reset: true)
                 })).font(.callout)
+                if model.filters.hasMultipleWords {
+                    Toggle("Exact Phrase", isOn: Binding(get: { !model.filters[flag: "words"] }, set: {
+                        model.filters[flag: "words"] = !$0
+                        model.loadList(reset: true)
+                    })).font(.callout)
+                        .help("Match these words together, in the order entered")
+                }
                 Spacer()
                 Button("Save View…") {
                     model.edit(Draft(.filters, initial: ["filters": .object(model.filters.fields)]))
@@ -457,11 +464,11 @@ private struct PublishingQueue: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let day = Day.string(context.date)
-            let items = model.queueFilters.apply(to: model.queue, day: day)
+            let filtered = model.queueFilters.results(model.queue, day: day)
             VStack(spacing: 0) {
-                controls(items)
+                controls(filtered.items, counts: filtered.counts)
                 Divider()
-                results(items, day: day)
+                results(filtered.items, day: day)
             }
         }
         .onChange(of: model.focusSearch, initial: true) { _, value in
@@ -472,7 +479,7 @@ private struct PublishingQueue: View {
         }
     }
 
-    private func controls(_ items: [QueueItem]) -> some View {
+    private func controls(_ items: [QueueItem], counts: [ReleaseWindow: Int]) -> some View {
         @Bindable var model = model
         return VStack(spacing: 9) {
             HStack(spacing: 8) {
@@ -502,12 +509,16 @@ private struct PublishingQueue: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack {
-                    schedule
+                    state
                     channel
                     visibility
-                }.frame(minWidth: 382)
+                    schedule(counts)
+                }.frame(minWidth: 548)
                 VStack(spacing: 8) {
-                    schedule
+                    HStack {
+                        state
+                        schedule(counts)
+                    }
                     HStack {
                         channel
                         visibility
@@ -517,15 +528,21 @@ private struct PublishingQueue: View {
         }.padding(12)
     }
 
-    private var schedule: some View {
+    private var state: some View {
         @Bindable var model = model
-        return Picker("Release State or Schedule", selection: $model.queueFilters.state) {
-            Text("All Releases").tag("")
-            Divider()
-            ForEach(QueueFilters.schedules, id: \.self) { Text($0).tag($0) }
-            Divider()
+        return Picker("Release State", selection: $model.queueFilters.state) {
+            Text("All States").tag("")
             ForEach(ReleaseState.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
         }
+    }
+
+    private func schedule(_ counts: [ReleaseWindow: Int]) -> some View {
+        @Bindable var model = model
+        return Picker("Schedule", selection: $model.queueFilters.window) {
+            ForEach(ReleaseWindow.allCases, id: \.self) { window in
+                Text("\(window.rawValue) · \(counts[window, default: 0])").tag(window)
+            }
+        }.help(model.queueFilters.window.help)
     }
 
     private var channel: some View {
@@ -563,16 +580,22 @@ private struct PublishingQueue: View {
                                    description: Text("Try a different search or clear the filters."))
         } else {
             List {
-                ForEach(ReleaseState.allCases, id: \.self) { state in
-                    let group = items.filter { $0.release.state == state }
-                    if !group.isEmpty {
-                        Section {
-                            ForEach(group) { ReleaseRow(item: $0, today: day).listRowSeparator(.hidden) }
-                        } header: {
-                            HStack {
-                                StatusLabel(value: state.rawValue)
-                                Text(String(group.count)).foregroundStyle(.secondary).monospacedDigit()
-                            }.padding(.vertical, 4)
+                if model.queueFilters.window != .all {
+                    Section(model.queueFilters.window.rawValue) {
+                        ForEach(items) { ReleaseRow(item: $0, today: day).listRowSeparator(.hidden) }
+                    }
+                } else {
+                    ForEach(ReleaseState.allCases, id: \.self) { state in
+                        let group = items.filter { $0.release.state == state }
+                        if !group.isEmpty {
+                            Section {
+                                ForEach(group) { ReleaseRow(item: $0, today: day).listRowSeparator(.hidden) }
+                            } header: {
+                                HStack {
+                                    StatusLabel(value: state.rawValue)
+                                    Text(String(group.count)).foregroundStyle(.secondary).monospacedDigit()
+                                }.padding(.vertical, 4)
+                            }
                         }
                     }
                 }
@@ -616,7 +639,7 @@ struct ReleaseRow: View {
                         Text(title).fontWeight(.semibold).lineLimit(2)
                         Text(item.projectName).foregroundStyle(.secondary).font(.callout).lineLimit(1)
                         HStack(spacing: 8) {
-                            if scheduled {
+                            if scheduled || model.queueFilters.window != .all {
                                 StatusLabel(value: release.state.rawValue)
                             }
                             Text(scheduled ? release.channel : release.channel + " · " + release.visibility
@@ -625,6 +648,10 @@ struct ReleaseRow: View {
                             if scheduled && overdue {
                                 overdueLabel
                             }
+                        }
+                        if !scheduled, let destination = item.repositoryLink {
+                            Label(destination, systemImage: "link")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     if scheduled {
@@ -658,7 +685,7 @@ struct ReleaseRow: View {
         .contextMenu {
             Button("Edit Release…", systemImage: "pencil") { edit() }
             if let url = webURL(item.resolvedURL) {
-                Link("Open Release", destination: url)
+                Link(item.repositoryLink.map { "Open " + $0 } ?? "Open Release", destination: url)
             }
         }
     }

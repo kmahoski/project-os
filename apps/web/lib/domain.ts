@@ -61,10 +61,23 @@ export const dimensions = {
 export type Dimension = keyof typeof dimensions;
 export type Filters = Partial<Record<Dimension, string[]>> & {
   query?: string;
+  words?: boolean;
   deep?: boolean;
   favorite?: boolean;
   archived?: boolean;
 };
+export function multipleWords(query = "") {
+  return /\S\s+\S/.test(query);
+}
+// Older saved views omit "words" and must keep exact phrase matching. Only
+// entering a second term in a fresh query opts into cross-field search.
+export function searchFilters(query: string, filters: Filters = {}): Filters {
+  const next = { ...filters, query };
+  if (!multipleWords(query)) delete next.words;
+  else if (!multipleWords(filters.query)) next.words = true;
+  return next;
+}
+
 export type WorkspaceOptions = {
   choices: Partial<Record<Dimension | "format", string[]>>;
   saved_filters: SavedFilter[];
@@ -158,41 +171,93 @@ export type Detail = {
   repositories: Repository[];
   releases: Release[];
 };
-export type QueueItem = Release & { project_name: string; resolved_url: string | null };
-export const scheduleFilters = ["Upcoming", "Due Today", "Overdue", "Unscheduled"] as const;
-export type QueueFilters = { query: string; channel: string; visibility: string; state: string };
-export const emptyQueueFilters: QueueFilters = { query: "", channel: "", visibility: "", state: "" };
+export type QueueItem = Release & {
+  project_name: string;
+  resolved_url: string | null;
+  repository_visibility?: Repository["visibility"] | null;
+};
+export function repositoryLink(item: QueueItem) {
+  if (item.url || !item.repository_id || !item.resolved_url) return;
+  return item.repository_visibility ? item.repository_visibility + " repository" : "Repository link";
+}
 
-export function filterQueue(items: QueueItem[], filters: QueueFilters, day = today()) {
+export const scheduleFilters = [
+  "All dates",
+  "Upcoming",
+  "Overdue",
+  "Today",
+  "Next 7 days",
+  "Undated",
+] as const;
+export type ReleaseWindow = (typeof scheduleFilters)[number];
+export type QueueFilters = {
+  query: string;
+  channel: string;
+  visibility: string;
+  state: string;
+  window: ReleaseWindow;
+};
+export const emptyQueueFilters: QueueFilters = {
+  query: "",
+  channel: "",
+  visibility: "",
+  state: "",
+  window: "All dates",
+};
+
+export function matchesRelease(r: QueueItem, terms: string[], includeProject = true) {
+  if (!terms.length) return true;
+  const text = [
+    includeProject ? r.project_name : "",
+    r.label,
+    r.channel,
+    r.format,
+    r.version,
+    r.state,
+    r.visibility,
+  ]
+    .join(" ")
+    .normalize()
+    .toLowerCase();
+  return terms.every((term) => text.includes(term));
+}
+
+export function queueResults(items: QueueItem[], filters: QueueFilters, day = today()) {
   const channel = filters.channel.toLowerCase();
-  const words = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
-  return items.filter((r) => {
+  const terms = filters.query.normalize().toLowerCase().split(/\s+/).filter(Boolean);
+  // Calendar arithmetic is independent of offset changes at DST boundaries.
+  const nextWeek = new Date(day + "T00:00:00Z");
+  nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
+  const end = nextWeek.toISOString().slice(0, 10);
+  const counts: Record<ReleaseWindow, number> = {
+    "All dates": 0,
+    Upcoming: 0,
+    Overdue: 0,
+    Today: 0,
+    "Next 7 days": 0,
+    Undated: 0,
+  };
+  const rows = items.filter((r) => {
     if (channel && r.channel.toLowerCase() !== channel) return false;
     if (filters.visibility && r.visibility !== filters.visibility) return false;
-    if (filters.state && filters.state !== r.state) {
-      if (!isUpcoming(r)) return false;
-      switch (filters.state) {
-        case "Upcoming":
-          break;
-        case "Due Today":
-          if (r.planned_date !== day) return false;
-          break;
-        case "Overdue":
-          if (!r.planned_date || r.planned_date >= day) return false;
-          break;
-        case "Unscheduled":
-          if (r.planned_date) return false;
-          break;
-        default:
-          return false;
+    if (filters.state && filters.state !== r.state) return false;
+    if (!matchesRelease(r, terms)) return false;
+    const matches: ReleaseWindow[] = ["All dates"];
+    if (isUpcoming(r)) {
+      matches.push("Upcoming");
+      const date = r.planned_date;
+      if (!date) matches.push("Undated");
+      else if (date < day) matches.push("Overdue");
+      else {
+        if (date === day) matches.push("Today");
+        if (date < end) matches.push("Next 7 days");
       }
     }
-    if (!words.length) return true;
-    const text = [r.project_name, r.label, r.channel, r.format, r.version, r.state, r.visibility]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => text.includes(word));
+    // Count every alternative against the same search and state filters.
+    for (const window of matches) counts[window]++;
+    return matches.includes(filters.window);
   });
+  return { rows: filters.window === "All dates" ? rows : upcoming(rows), counts };
 }
 export type Kind = keyof Database["public"]["Views"];
 export type Write = Database["public"]["Functions"]["write_record"]["Args"];

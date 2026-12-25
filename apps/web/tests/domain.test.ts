@@ -13,7 +13,10 @@ import { readFileSync } from "node:fs";
 import {
   containsCredential,
   emptyQueueFilters,
-  filterQueue,
+  queueResults,
+  repositoryLink,
+  type ReleaseWindow,
+  searchFilters,
   publication,
   dateLabel,
   eventDay,
@@ -98,20 +101,37 @@ test("release search combines metadata, filters and local days without indexing 
     state: "Ready",
   };
   const day = "2024-03-10";
-  const count = (state: string, date = day, release = item) =>
-    filterQueue([release], { ...filters, state }, date).length;
-  assert.equal(count("Ready"), 1);
-  assert.equal(count("Due Today"), 1);
+  const count = (window: ReleaseWindow, date = day, release = item) =>
+    queueResults([release], { ...filters, state: "", window }, date).rows.length;
+  assert.equal(queueResults([item], { ...filters, window: "All dates" }, day).rows.length, 1);
+  assert.equal(count("Today"), 1);
   assert.equal(count("Overdue"), 0);
   assert.equal(count("Overdue", "2024-03-11"), 1);
+  assert.equal(count("Next 7 days", "2024-03-04"), 1);
+  assert.equal(count("Next 7 days", "2024-03-03"), 0);
+  assert.equal(count("Next 7 days", "2024-12-29", { ...item, planned_date: "2025-01-04" }), 1);
+  assert.equal(count("Next 7 days", "2024-02-24", { ...item, planned_date: "2024-03-02" }), 0);
   for (const state of ["Live", "Retired"] as const) {
     assert.equal(count("Overdue", "2024-03-11", { ...item, state }), 0);
+    assert.equal(count("Next 7 days", day, { ...item, state }), 0);
   }
   const undated = { ...item, state: "Planned" as const, planned_date: null };
-  assert.equal(count("Unscheduled", day, undated), 1);
+  assert.equal(count("Undated", day, undated), 1);
   assert.equal(count("Overdue", day, undated), 0);
-  assert.deepEqual(filterQueue([item], { ...emptyQueueFilters, query: "hidden" }), []);
-  assert.deepEqual(filterQueue([item], { ...emptyQueueFilters, visibility: "Public" }), []);
+  const later = { ...undated, planned_date: "2024-03-11" };
+  const result = queueResults([undated, later, item], { ...emptyQueueFilters, window: "Upcoming" }, day);
+  assert.deepEqual(result.rows, [item, later, undated]);
+  assert.equal(result.counts["Next 7 days"], 2);
+  assert.equal(result.counts.Undated, 1);
+  assert.equal(queueResults([undated], { ...filters, window: "Undated" }, day).rows.length, 0);
+  assert.equal(repositoryLink(item), "Repository link");
+  assert.equal(repositoryLink({ ...item, repository_visibility: "Private" }), "Private repository");
+  assert.equal(
+    repositoryLink({ ...item, url: "https://example.org/release", repository_visibility: "Private" }),
+    undefined,
+  );
+  assert.deepEqual(queueResults([item], { ...emptyQueueFilters, query: "hidden" }).rows, []);
+  assert.deepEqual(queueResults([item], { ...emptyQueueFilters, visibility: "Public" }).rows, []);
 });
 test("handoff is explicit, editable text, independent of exact prompt copy", () => {
   const result = handoff(record, privateDefaults, prompt.body);
@@ -217,6 +237,15 @@ test("direct route and idempotency envelope", () => {
   assert.equal(w.p_project_id, null);
   assert.equal(w.p_expected, 4);
   assert.deepEqual(JSON.parse(JSON.stringify(w)), w);
+});
+
+test("new searches match all words without changing legacy saved views", () => {
+  const fresh = searchFilters("  One   C++ ");
+  assert.equal(fresh.words, true);
+  const phrase = searchFilters("One Two Three", { query: "One Two", deep: true });
+  assert.deepEqual(phrase, { query: "One Two Three", deep: true });
+  assert.deepEqual(searchFilters("One", fresh), { query: "One" });
+  assert.equal(searchFilters("One Two", { query: "One " }).words, true);
 });
 
 test("credential detection checks nested fields without blocking placeholders", () => {

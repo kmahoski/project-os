@@ -51,6 +51,26 @@ enum Fixture {
         XCTAssertEqual(model.tab, .resume)
     }
 
+    func testJumpDefersTheEditorAndSignOutClearsPendingDrafts() async throws {
+        let detail: Detail = try Fixture.read("detail")
+        let draft = Draft(detail.project)
+        let model = Workspace(api: nil)
+        model.account = Account(id: detail.project.owner_id, email: "sample@example.test")
+        model.showingJump = true
+        model.jump(to: draft)
+        XCTAssertFalse(model.showingJump)
+        XCTAssertNil(model.editing)
+        model.jumpClosed()
+        XCTAssertEqual(model.editing?.id, draft.id)
+        model.editing = nil
+        model.showingJump = true
+        model.jump(to: draft)
+        await model.signOut()
+        model.account = Account(id: UUID(), email: "other@example.test")
+        model.jumpClosed()
+        XCTAssertNil(model.editing)
+    }
+
     func testQueueSearchCombinesMetadataAndLocalCalendarDays() throws {
         let detail: Detail = try Fixture.read("detail")
         let data = try JSONEncoder().encode(detail.releases[0])
@@ -68,23 +88,52 @@ enum Fixture {
             visibility: "Private",
             state: "Ready"
         )
-        XCTAssertEqual(filters.apply(to: [release]).count, 1)
-        filters.state = "Due Today"
-        XCTAssertEqual(filters.apply(to: [release], day: day).count, 1)
-        filters.state = "Overdue"
-        XCTAssertTrue(filters.apply(to: [release], day: day).isEmpty)
-        XCTAssertEqual(filters.apply(to: [release], day: "2024-03-11").count, 1)
+        XCTAssertEqual(filters.results([release]).items.count, 1)
+        let model = Workspace(api: nil)
+        model.jump(to: release)
+        XCTAssertEqual(model.destination, .queue)
+        XCTAssertEqual(model.selected, detail.id)
+        XCTAssertEqual(model.selectedRelease, release.id)
+        XCTAssertEqual(model.tab, .releases)
+        XCTAssertTrue(release.matches(["atlas"]))
+        XCTAssertFalse(release.matches(["atlas"], includeProject: false))
+        XCTAssertTrue(release.matches(["review", "1.2"], includeProject: false))
+        XCTAssertEqual(release.repositoryLink, "Repository link")
+        json["repository_visibility"] = "Private"
+        XCTAssertEqual(try item().repositoryLink, "Private repository")
+        json["url"] = "https://example.org/release"
+        XCTAssertNil(try item().repositoryLink)
+        filters.window = .today
+        XCTAssertEqual(filters.results([release], day: day).items.count, 1)
+        filters.window = .week
+        XCTAssertEqual(filters.results([release], day: "2024-03-04").items.count, 1)
+        XCTAssertTrue(filters.results([release], day: "2024-03-03").items.isEmpty)
+        filters.window = .overdue
+        XCTAssertTrue(filters.results([release], day: day).items.isEmpty)
+        XCTAssertEqual(filters.results([release], day: "2024-03-11").items.count, 1)
+        filters.state = ""
         for state in ["Live", "Retired"] {
             json["state"] = state
-            XCTAssertTrue(try filters.apply(to: [item()], day: "2024-03-11").isEmpty)
+            XCTAssertTrue(try filters.results([item()], day: "2024-03-11").items.isEmpty)
         }
         json["state"] = "Planned"
         json["planned_date"] = nil
-        XCTAssertTrue(try filters.apply(to: [item()]).isEmpty)
-        filters.state = "Unscheduled"
-        XCTAssertEqual(try filters.apply(to: [item()]).count, 1)
-        XCTAssertTrue(QueueFilters(query: "hidden").apply(to: [release]).isEmpty)
-        XCTAssertTrue(QueueFilters(visibility: "Public").apply(to: [release]).isEmpty)
+        XCTAssertTrue(try filters.results([item()]).items.isEmpty)
+        filters.window = .unscheduled
+        let untimed = try item()
+        XCTAssertEqual(filters.results([untimed]).items.count, 1)
+        filters.state = "Ready"
+        XCTAssertTrue(filters.results([untimed]).items.isEmpty)
+        filters.state = ""
+        filters.window = .upcoming
+        json["planned_date"] = "2024-03-11"
+        let planned = try item()
+        let result = filters.results([untimed, planned, release], day: day)
+        XCTAssertEqual(result.items.map(\.release.planned_date), [day, "2024-03-11", nil])
+        XCTAssertEqual(result.counts[.week], 2)
+        XCTAssertEqual(result.counts[.unscheduled], 1)
+        XCTAssertTrue(QueueFilters(query: "hidden").results([release]).items.isEmpty)
+        XCTAssertTrue(QueueFilters(visibility: "Public").results([release]).items.isEmpty)
     }
 
     func testUnavailableReleaseLinkRequiresExplicitChoiceExceptForIdempotentRetry() throws {
@@ -221,6 +270,18 @@ enum Fixture {
         XCTAssertEqual(typed.values["next_action"], .text("After review"))
         draft.rebase(on: saved, revision: revision, keepChanges: true, updateConfirmed: true, choices: choices)
         XCTAssertEqual(draft.changed, ["name": .text("My name")])
+    }
+
+    func testSearchModesRespectExistingViewsAndFreshTerms() {
+        var filters = FilterSet(["query": .text("One Two")])
+        filters.query = "One Two Three"
+        XCTAssertFalse(filters[flag: "words"])
+        filters.query = "  One "
+        XCTAssertFalse(filters.hasMultipleWords)
+        filters.query = " One   C++ "
+        XCTAssertTrue(filters[flag: "words"])
+        filters.query = ""
+        XCTAssertTrue(filters.fields.isEmpty)
     }
 
     func testMergeIsExplicitAndKeepsLocalFieldsOnly() throws {

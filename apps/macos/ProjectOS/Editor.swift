@@ -40,7 +40,9 @@ struct Editor: View {
     }
 
     private var cannotSubmit: Bool {
-        model.saving || checking || (checkFailed && draft.resumedEditing) || conflict != nil || missing != nil || awaitingReview != nil ||
+        model
+            .saving || checking || (checkFailed && draft.resumedEditing) || conflict != nil || missing != nil ||
+            awaitingReview != nil ||
             draft.needsRepositoryChoice(in: remote) ||
             (draft.changed.isEmpty && draft.expected > 0 && !isPrompt)
     }
@@ -427,7 +429,10 @@ struct Editor: View {
     }
 
     private func conflictPanel(_ server: ServerValue) -> some View {
-        let confirmed = server.updateConfirmed || (isPrompt ? remote?.prompts.contains { $0.id == draft.id } == true : draft.expected == 0 && draft.pending != nil)
+        let confirmed = server
+            .updateConfirmed ||
+            (isPrompt ? remote?.prompts.contains { $0.id == draft.id } == true : draft.expected == 0 && draft
+                .pending != nil)
         let rows = draft.reviewFields(server.fields, confirmed: confirmed)
         return VStack(alignment: .leading, spacing: 8) {
             Text("A Newer Version Is Available").font(.headline).accessibilityAddTraits(.isHeader)

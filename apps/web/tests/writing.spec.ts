@@ -186,11 +186,19 @@ test("edits, technical tokens, demand-loaded long prompts and safe Markdown", as
     await response;
     await expect(page.locator(".project-row")).toHaveCount(1);
   }
+  await search.fill("Xcode .NET C++");
+  const exact = field(page, "Exact Phrase");
+  await expect(exact).not.toBeChecked();
+  await expect(page.locator(".project-row")).toHaveCount(1);
+  await exact.check();
+  await expect(page.getByText("No Matches")).toBeVisible();
+  await exact.uncheck();
+  await expect(page.locator(".project-row")).toHaveCount(1);
   await search.fill("OrchidMarker");
   await expect(page.getByText("No Matches")).toBeVisible();
   await field(page, "Search Notes & Prompts").check();
   await expect(page.locator(".project-row")).toHaveCount(1);
-  await search.fill("OrchidMarker2");
+  await search.fill("Xcode OrchidMarker2");
   await expect(page.locator(".project-row")).toHaveCount(1);
   await button(page, "Save View").click();
   await field(form, "View Name").fill("My Notes");
@@ -201,7 +209,8 @@ test("edits, technical tokens, demand-loaded long prompts and safe Markdown", as
   await field(form, "View Name").fill("Field Notes");
   await save(page);
   await button(page, "Field Notes").click();
-  await expect(search).toHaveValue("OrchidMarker2");
+  await expect(search).toHaveValue("Xcode OrchidMarker2");
+  await expect(exact).not.toBeChecked();
   await expect(field(page, "Search Notes & Prompts")).toBeChecked();
   await expect(page.locator(".project-row")).toHaveCount(1);
   const data = await exportAll(page);

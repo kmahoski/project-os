@@ -313,3 +313,70 @@ test("editing after an interrupted create updates the same project and appends a
     "An intentional follow-up",
   ]);
 });
+
+test("switching sections cancels late prompts and a delayed copy preserves a newer preview", async ({
+  page,
+}) => {
+  await signIn(page, "clipboard");
+  await capture(page, "Delayed clipboard");
+  await button(detail(page), "Add Prompt").click();
+  await field(modal(page), "Prompt Text").fill("An example for clipboard testing");
+  await save(page, "Save Version 1");
+  await tab(page, "Resume");
+  // Exercise the writeText fallback without reading or replacing the system clipboard.
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      if (String(input).includes("/rest/v1/prompt_versions?")) {
+        root.dataset.prompt = "loading";
+        await new Promise<void>((resolve) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              root.dataset.prompt = "cancelled";
+              resolve();
+            },
+            { once: true },
+          );
+        });
+      }
+      return original(input, init);
+    };
+    Object.defineProperty(window, "ClipboardItem", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: () =>
+          new Promise<void>((resolve) => {
+            root.dataset.copy = "waiting";
+            window.addEventListener(
+              "allow-copy",
+              () => {
+                root.dataset.copy = "finished";
+                resolve();
+              },
+              { once: true },
+            );
+          }),
+      },
+    });
+  });
+  const root = page.locator("html");
+  await button(detail(page), "Copy Prompt").first().click();
+  await expect(root).toHaveAttribute("data-prompt", "loading");
+  await tab(page, "Notes");
+  await expect(root).toHaveAttribute("data-prompt", "cancelled");
+  await expect(root).not.toHaveAttribute("data-copy", "waiting");
+  await expect(page.getByText("Copy failed.", { exact: false })).toHaveCount(0);
+
+  await tab(page, "Resume");
+  await button(detail(page), "Copy Handoff").click();
+  const preview = modal(page).getByRole("textbox", { name: "Markdown Preview", exact: true });
+  await button(modal(page), "Copy Markdown").click();
+  await expect(root).toHaveAttribute("data-copy", "waiting");
+  await preview.fill("Edited while waiting for the clipboard");
+  await page.evaluate(() => window.dispatchEvent(new Event("allow-copy")));
+  await expect(modal(page).getByText("Copied the earlier preview.", { exact: false })).toBeVisible();
+  await expect(button(modal(page), "Copy Markdown")).toBeEnabled();
+  await expect(preview).toHaveValue("Edited while waiting for the clipboard");
+});

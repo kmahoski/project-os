@@ -44,7 +44,7 @@ import {
   upcoming,
 } from "@/lib/domain";
 import { type Draft, startDraft } from "@/lib/edit";
-import { api, usePrompt } from "@/lib/client";
+import { usePrompt } from "@/lib/client";
 import {
   type Confirmation,
   ConfirmDialog,
@@ -74,7 +74,8 @@ type Child = Note | ProjectLink | Repository | Release;
 export type DetailActions = {
   edit: (draft: Draft) => void;
   change: (write: Write, confirm?: Confirmation) => void;
-  copy: (value: string | Promise<string>, message: string) => Promise<boolean>;
+  cancelCopy: () => void;
+  copy: (value: string | { promptId: string }, message: string) => Promise<boolean>;
   openHandoff: () => void;
   busy: boolean;
 };
@@ -306,11 +307,7 @@ function PromptView({
         ))}
       {(!compact || open) && (
         <div className="line wrap">
-          <button
-            onClick={() =>
-              actions.copy(prompt.data?.body ?? api.prompt(meta.id).then((p) => p.body), "Prompt copied")
-            }
-          >
+          <button onClick={() => actions.copy(prompt.data?.body ?? { promptId: meta.id }, "Prompt copied")}>
             <Copy /> Copy Prompt
           </button>
           {open && prompt.data && (
@@ -367,7 +364,11 @@ function Overview({ p }: { p: Project }) {
 
 export function ProjectView(props: Props) {
   const { detail, back, edit, change, copy, openHandoff, busy } = props;
-  const [tab, setTab] = useState<Tab>(props.release ? "Releases" : "Resume");
+  const [tab, selectTab] = useState<Tab>(props.release ? "Releases" : "Resume");
+  function setTab(next: Tab) {
+    if (tab !== next) props.cancelCopy();
+    selectTab(next);
+  }
   const container = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
@@ -563,14 +564,7 @@ export function ProjectView(props: Props) {
               <Clipboard /> Copy Handoff
             </button>
             {latest ? (
-              <button
-                onClick={() =>
-                  copy(
-                    api.prompt(latest.id).then((v) => v.body),
-                    "Prompt copied",
-                  )
-                }
-              >
+              <button onClick={() => copy({ promptId: latest.id }, "Prompt copied")}>
                 <Copy /> Copy Prompt
               </button>
             ) : (
@@ -809,12 +803,22 @@ export function HandoffModal({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [edited, hasEnded]);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const [copyState, setCopyState] = useState<"copying" | "earlier" | "failed">();
+  // A late clipboard response belongs to the exact preview the user copied.
+  // Don't close a later preview or discard edits made while permission was pending.
+  const copyAttempt = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      copyAttempt.current++;
+    },
+    [],
+  );
   const latest = detail.prompts[0];
   const { data, isFetching, isError, refetch } = usePrompt(scope.prompt ? latest?.id : undefined);
   const preview = custom ?? handoff(detail, scope, data?.body);
   const lock = scope.prompt && (isFetching || isError || !data);
   function change(action: HandoffAction, approved = false) {
+    copyAttempt.current++;
     if (edited && !approved) {
       setDiscard(action);
       return;
@@ -823,7 +827,7 @@ export function HandoffModal({
     else {
       setDiscard(undefined);
       setCustom(null);
-      setCopyFailed(false);
+      setCopyState((state) => (state === "copying" ? state : undefined));
       if (typeof action === "object") setScope({ ...scope, noteId: action.noteId });
       else if (action === "notes") setScope({ ...scope, notes: !scope.notes, noteId: undefined });
       else setScope({ ...scope, [action]: !scope[action] });
@@ -881,24 +885,35 @@ export function HandoffModal({
             value={preview}
             readOnly={lock}
             onChange={(e) => {
-              setCopyFailed(false);
+              copyAttempt.current++;
+              setCopyState((state) => (state === "copying" ? state : undefined));
               setCustom(e.target.value);
             }}
           />
         </label>
         <small>Check for private details. Automatic redaction may miss sensitive text.</small>
-        {copyFailed && (
+        {copyState === "failed" && (
           <Notice>Couldn’t access the clipboard. Select and copy the text in the preview.</Notice>
         )}
       </div>
       <footer>
+        {copyState === "earlier" && (
+          <small role="status" className="mr-auto">
+            Copied the earlier preview. Copy again to include your changes.
+          </small>
+        )}
         <button onClick={() => change("close")}>Cancel</button>
         <button
           className="primary"
-          disabled={lock || !preview}
+          disabled={lock || !preview || copyState === "copying"}
           onClick={async () => {
-            if (await copy(preview, "Handoff copied")) close();
-            else setCopyFailed(true);
+            const attempt = ++copyAttempt.current;
+            setCopyState("copying");
+            const copied = await copy(preview, "Handoff copied");
+            if (hasEnded()) return;
+            if (!copied) setCopyState("failed");
+            else if (copyAttempt.current !== attempt) setCopyState("earlier");
+            else close();
           }}
         >
           <Copy /> Copy Markdown

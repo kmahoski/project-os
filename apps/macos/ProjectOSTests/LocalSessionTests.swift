@@ -62,6 +62,16 @@ import XCTest
         let releases = try await api.queue()
         XCTAssertEqual(releases.first(where: { $0.release.project_id == study })?.resolvedURL,
                        "https://example.org/demo")
+        XCTAssertEqual(
+            releases.first(where: { $0.release.project_id == study })?.repositoryLink,
+            "Public repository"
+        )
+        query.query = ".NET Sample C++"
+        let crossField = try await api.projects(query)
+        XCTAssertEqual(crossField.items.map(\.id), [study])
+        query[flag: "words"] = false
+        let exact = try await api.projects(query)
+        XCTAssertTrue(exact.items.isEmpty)
 
         let book = try await api.write(Change(.projects, values: [
             "name": .text("Margins"), "kind": .text("Book"), "status": .text("Planned")
@@ -236,6 +246,8 @@ import XCTest
         XCTAssertEqual(model.handoff?.project.name, "Field Notes")
         XCTAssertNil(model.handoff?.project.next_action)
         model.handoff = nil
+        try await inspect(Editor(draft: local), model, size: .init(width: 566, height: 695),
+                          dark: false, title: "Merge Review", settle: .seconds(1))
         local.rebase(on: server.fields, revision: server.revision, keepChanges: true)
         let merged = await model.save(local.message(), editor: true)
         XCTAssertTrue(merged)

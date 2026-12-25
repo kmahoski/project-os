@@ -22,9 +22,12 @@ import {
 import { api, explain } from "@/lib/client";
 import {
   dimensions,
+  searchFilters,
+  multipleWords,
   plannedLabel,
   emptyQueueFilters,
-  filterQueue,
+  queueResults,
+  repositoryLink,
   isUpcoming,
   scheduleFilters,
   publication,
@@ -70,7 +73,9 @@ function QueueRow({
   selectRelease,
   editRelease,
   day,
-}: Selection & { item: QueueItem; day: string }) {
+  showState = false,
+}: Selection & { item: QueueItem; day: string; showState?: boolean }) {
+  const destination = repositoryLink(item);
   const finished = !isUpcoming(item);
   const date = finished ? (item.actual_date ?? item.planned_date) : item.planned_date;
   const overdue = !finished && !!date && date < day;
@@ -99,6 +104,8 @@ function QueueRow({
         <span className="row-main">
           <strong title={title}>{title}</strong>
           <span title={item.project_name}>{item.project_name}</span>
+          {showState && <Status value={item.state} />}
+          {destination && <small className="destination">{destination}</small>}
         </span>
         <span className="queue-channel">
           <span className="truncate" title={item.channel}>
@@ -112,7 +119,8 @@ function QueueRow({
         {item.resolved_url && (
           <External url={item.resolved_url}>
             <span className="sr-only">
-              Open {title} · {item.project_name}
+              Open {destination ? destination + " for " : ""}
+              {title} · {item.project_name}
             </span>
           </External>
         )}
@@ -349,7 +357,7 @@ export function Library({
               value={filters.query ?? ""}
               onChange={(e) => {
                 submitted.current = null;
-                change({ ...filters, query: e.target.value });
+                change(searchFilters(e.target.value, filters));
               }}
               onBlur={() => {
                 submitted.current = null;
@@ -377,6 +385,16 @@ export function Library({
             />{" "}
             Search Notes & Prompts
           </label>
+          {multipleWords(filters.query) && (
+            <label className="checkbox" title="Match these words together, in the order entered">
+              <input
+                type="checkbox"
+                checked={!filters.words}
+                onChange={(e) => change({ ...filters, words: !e.target.checked })}
+              />
+              Exact Phrase
+            </label>
+          )}
           <div className="line tight ml-auto sort-controls">
             <span className="match-count" role="status">
               {pending ? "Searching…" : results.data && (total === 1 ? "1 project" : total + " projects")}
@@ -599,8 +617,9 @@ export function Publishing({
   const { query, channel, visibility: scope, state } = filters;
   if (queue.isPending) return <Pending title="Loading Releases" />;
   if (!queue.data) return <Notice retry={() => void queue.refetch()}>{explain(queue.error)}</Notice>;
-  const rows = filterQueue(queue.data, filters, day);
-  const filtering = !!(query || channel || scope || state);
+  const { rows, counts } = queueResults(queue.data, filters, day);
+  const byDate = filters.window !== "All dates";
+  const filtering = !!(query || channel || scope || state || byDate);
   const channels = unique([channel, ...queue.data.map((r) => r.channel)]).sort((a, b) =>
     a.localeCompare(b),
   );
@@ -625,21 +644,14 @@ export function Publishing({
           />
         </label>
         <select
-          aria-label="Filter Release State or Schedule"
+          aria-label="Filter Release State"
           value={state}
           onChange={(e) => change({ ...filters, state: e.target.value })}
         >
-          <option value="">All Releases</option>
-          <optgroup label="Schedule">
-            {scheduleFilters.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </optgroup>
-          <optgroup label="State">
-            {release_state.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </optgroup>
+          <option value="">All States</option>
+          {release_state.map((v) => (
+            <option key={v}>{v}</option>
+          ))}
         </select>
         <select
           aria-label="Filter Channel"
@@ -673,6 +685,29 @@ export function Publishing({
           </span>
         </div>
       </div>
+      {queue.data.length > 0 && (
+        <div className="queue-dates" role="group" aria-label="Release schedule">
+          {scheduleFilters.map((window) => (
+            <button
+              key={window}
+              aria-pressed={filters.window === window}
+              aria-label={`${window}, ${counts[window]} ${counts[window] === 1 ? "release" : "releases"}`}
+              title={
+                window === "Next 7 days"
+                  ? "Unfinished releases due today or in the next six days"
+                  : window === "Upcoming"
+                    ? "All planned and ready releases, earliest date first"
+                    : window === "All dates"
+                      ? "All releases, grouped by state"
+                      : "Planned and ready releases · " + window
+              }
+              onClick={() => change({ ...filters, window })}
+            >
+              {window} <span>{counts[window]}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {queue.isRefetchError && (
         <Notice retry={() => void queue.refetch()}>
           Couldn’t refresh the queue. Showing the last releases.
@@ -685,26 +720,30 @@ export function Publishing({
           action={!queue.data.length && <button onClick={openProjects}>Open Projects</button>}
           body={
             queue.data.length
-              ? "Try a different search or clear the filters."
+              ? byDate && (state === "Live" || state === "Retired")
+                ? "Choose All dates to see live and retired releases."
+                : "Try a different search or clear the filters."
               : "Add a release inside a project. This queue only tracks publication state."
           }
         />
       )}
-      {release_state.map((state) => {
-        const items = rows.filter((r) => r.state === state);
-        return items.length ? (
-          <section key={state}>
-            <header className="group">
-              <h2>
-                <Status value={state} /> <span className="count">{items.length}</span>
-              </h2>
-            </header>
-            {items.map((r) => (
-              <QueueRow key={r.id} item={r} day={day} {...selection} />
-            ))}
-          </section>
-        ) : null;
-      })}
+      {byDate
+        ? rows.map((item) => <QueueRow key={item.id} item={item} day={day} showState {...selection} />)
+        : release_state.map((state) => {
+            const items = rows.filter((r) => r.state === state);
+            return items.length ? (
+              <section key={state}>
+                <header className="group">
+                  <h2>
+                    <Status value={state} /> <span className="count">{items.length}</span>
+                  </h2>
+                </header>
+                {items.map((r) => (
+                  <QueueRow key={r.id} item={r} day={day} {...selection} />
+                ))}
+              </section>
+            ) : null;
+          })}
     </div>
   );
 }

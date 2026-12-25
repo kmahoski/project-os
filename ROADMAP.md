@@ -12,7 +12,6 @@ Project OS is designed for one person returning to many projects. Priorities fav
 
 - Optional templates for repeated project setups.
 - A preview for importing a workspace export into an empty installation, with validation before any write.
-- More keyboard actions for managing saved views and jumping to releases.
 
 ## Scope
 

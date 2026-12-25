@@ -48,6 +48,17 @@ test("keyboard capture, dialogs, narrow navigation, long names and themes", asyn
   await page.keyboard.press("Escape");
   await button(modal(page), "Keep Draft").click();
   await button(detail(page), "Close Project").click();
+  await page.keyboard.press("Control+k");
+  await button(modal(page), "Drafts").click();
+  const draftSearch = field(page, "Search Commands");
+  await draftSearch.fill("reading list");
+  await expect(modal(page).getByRole("option")).toHaveCount(0);
+  await draftSearch.fill("Project 01");
+  await draftSearch.press("Enter");
+  await expect(modal(page).getByRole("textbox", { name: "Next Action" })).toHaveValue(
+    "Check the reading list",
+  );
+  await button(modal(page), "Keep Draft").click();
   await button(page.locator('nav[aria-label="Unsaved Drafts"]'), "Project 01").click();
   await expect(modal(page).getByRole("textbox", { name: "Next Action" })).toHaveValue(
     "Check the reading list",

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Apply migration 007 before updating either client. Project search can match words across fields. Exact Phrase preserves consecutive text and older saved views keep their matching mode.
+- Jump straight to a release, reopen a kept draft or rename a saved view from the keyboard picker.
+- Combine state and date filters in the publishing queue. See matching counts, sort unfinished work by date and identify links that open repositories.
+- Compare overlapping changes field by field. Keep local edits or choose individual saved values before merging. A confirmed write remains visible after a lost reply.
+- Cancel a pending web prompt copy when the context changes. Preserve edits made while a handoff copy is waiting for permission.
+
 ## 0.2.0 · 2026-12-22
 
 - Apply migration 006 before updating the clients. It adds an owner-only receipt check for interrupted saves. Merging now preserves subsequent edits, including a field changed back to its starting value.

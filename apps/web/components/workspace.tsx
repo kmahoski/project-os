@@ -41,7 +41,7 @@ import { type Draft, startDraft, hasUnsavedWork } from "@/lib/edit";
 import { Editor } from "./editor";
 import { Library, Publishing, type Sort } from "./library";
 import { Home } from "./home";
-import { HandoffModal, ProjectView } from "./detail";
+import { HandoffModal, ProjectView, type DetailActions } from "./detail";
 import { Palette, Sidebar, type CommandItem, type SidebarProps } from "./navigation";
 import { Settings } from "./settings";
 import {
@@ -164,7 +164,10 @@ function Shell({
   const isNarrow = useSyncExternalStore(watchWidth, narrow, () => false);
   const [route, setRoute] = useState(initial);
   const [reopened, setReopened] = useState(0);
-  const copyGeneration = useRef(0);
+  const copyRequest = useRef<AbortController | null>(null);
+  const cancelCopy = useCallback(() => {
+    copyRequest.current?.abort();
+  }, []);
   // History entries receive opaque IDs. Search terms and saved filter values
   // stay in this workspace's memory and disappear with the authenticated shell.
   const visits = useRef(
@@ -204,6 +207,10 @@ function Shell({
   const nextFocus = useRef<{ reset: boolean; restore?: boolean } | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { section, project } = route;
+  useLayoutEffect(() => {
+    if (active || preview || palette || drawer || confirmation) cancelCopy();
+  }, [active, preview, palette, drawer, confirmation, cancelCopy]);
+  useLayoutEffect(() => cancelCopy, [cancelCopy]);
   useLayoutEffect(() => {
     let key = history.state?.projectOSVisit;
     if (!key) {
@@ -282,7 +289,7 @@ function Shell({
         setSavedId(visit?.savedId);
         setSort(visit?.sort ?? "activity");
         setDesc(visit?.desc ?? true);
-        copyGeneration.current++;
+        cancelCopy();
         nextFocus.current = { reset: !!parsed.project, restore: !parsed.project };
         setRoute({
           ...parsed,
@@ -306,7 +313,7 @@ function Shell({
       window.removeEventListener("focus", refocus);
       clearTimeout(timer.current);
     };
-  }, [refresh]);
+  }, [cancelCopy, refresh]);
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (
@@ -340,7 +347,7 @@ function Shell({
 
   function go(next: Route, { replace = false, focus = true } = {}) {
     const path = pathFor(next);
-    copyGeneration.current++;
+    cancelCopy();
     if (next.project && next.project === project && next.release === route.release) {
       setReopened((previous) => previous + 1);
     }
@@ -384,6 +391,13 @@ function Shell({
     const destination = archived ? "archive" : "projects";
     setLastSelection({ section: destination, id });
     go({ section: destination, project: id }, { replace: !!project });
+  }
+  function openRelease(item: QueueItem) {
+    const id = item.project_id;
+    setSavedId(undefined);
+    setQueueFilters(emptyQueueFilters);
+    setLastSelection({ section: "queue", id, release: item.id });
+    go({ section: "queue", project: id, release: item.id }, { replace: !!project });
   }
   function openSaved(item: SavedFilter) {
     setSavedId(item.id);
@@ -439,32 +453,40 @@ function Shell({
     if (confirm) setConfirmation({ ...confirm, run });
     else void run();
   }
-  async function copy(value: string | Promise<string>, message: string) {
-    const intent = ++copyGeneration.current;
-    const superseded = () => hasEnded() || intent !== copyGeneration.current;
+  const copy: DetailActions["copy"] = async (source, message) => {
+    cancelCopy();
+    const request = new AbortController();
+    copyRequest.current = request;
+    const { signal } = request;
+    const superseded = () => hasEnded() || signal.aborted;
     function current(text: string) {
-      if (superseded()) throw new Error("The session has closed.");
+      if (superseded()) throw new Error("The copy was cancelled.");
       return text;
     }
     try {
+      const value =
+        typeof source === "string" ? source : api.prompt(source.promptId, signal).then((p) => p.body);
       if (typeof value !== "string" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": value.then((text) => new Blob([current(text)], { type: "text/plain" })),
-          }),
-        ]);
+        // Safari needs the write to start inside the original user gesture.
+        const payload = value.then((text) => new Blob([current(text)], { type: "text/plain" }));
+        // Permission can be denied before the browser even reads the payload.
+        void payload.catch(() => {});
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": payload })]);
       } else {
-        const text = current(await value);
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(current(await value));
       }
-      if (!superseded()) notify(message);
+      if (superseded()) return false;
+      notify(message);
       return true;
     } catch {
       if (!superseded())
         setAlert({ message: "Copy failed. Check the connection and clipboard permissions." });
       return false;
+    } finally {
+      request.abort();
+      if (copyRequest.current === request) copyRequest.current = null;
     }
-  }
+  };
   function signOut() {
     setConfirmation({
       title: "Sign Out?",
@@ -529,11 +551,7 @@ function Shell({
       actions.push({
         label: "Copy Prompt",
         icon: Copy,
-        run: () =>
-          void copy(
-            api.prompt(current.prompts[0].id).then((p) => p.body),
-            "Prompt copied",
-          ),
+        run: () => void copy({ promptId: current.prompts[0].id }, "Prompt copied"),
       });
     actions.push(
       {
@@ -545,7 +563,24 @@ function Shell({
     );
   }
   for (const item of options.data?.saved_filters ?? [])
-    actions.push({ label: item.name, icon: Bookmark, run: () => openSaved(item) });
+    actions.push({
+      key: item.id,
+      label: item.name,
+      detail: "Saved view",
+      scope: "Views",
+      icon: Bookmark,
+      run: () => openSaved(item),
+      rename: () => side.rename(item),
+    });
+  for (const draft of side.drafts)
+    actions.push({
+      key: "draft-" + draft.id,
+      label: draft.title,
+      detail: "Kept draft",
+      scope: "Drafts",
+      icon: Pencil,
+      run: () => side.restore(draft.id),
+    });
   const selection = {
     select: pick,
     selectRelease: (item: QueueItem) => pick(item.project_id, item.id),
@@ -689,6 +724,7 @@ function Shell({
                   edit={edit}
                   change={change}
                   copy={copy}
+                  cancelCopy={cancelCopy}
                   openHandoff={() => setPreview(current)}
                   busy={busy}
                 />
@@ -717,6 +753,7 @@ function Shell({
           capture={capture}
           extras={actions}
           jump={jump}
+          openRelease={openRelease}
         />
       )}
       {activeDraft && (

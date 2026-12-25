@@ -86,7 +86,20 @@ struct FilterSet: Hashable, Codable, Sendable {
 
     var query: String {
         get { fields["query"]?.text ?? "" }
-        set { fields["query"] = newValue.isEmpty ? nil : .text(newValue) }
+        set {
+            let wasMultiple = hasMultipleWords
+            fields["query"] = newValue.isEmpty ? nil : .text(newValue)
+            // Preserve literal saved views and an explicit Exact Phrase choice.
+            if !hasMultipleWords {
+                fields.removeValue(forKey: "words")
+            } else if !wasMultiple {
+                self[flag: "words"] = true
+            }
+        }
+    }
+
+    var hasMultipleWords: Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isWhitespace)
     }
 
     subscript(flag key: String) -> Bool {
@@ -303,55 +316,109 @@ struct QueueItem: Decodable, Identifiable, Sendable {
     let release: Release
     let projectName: String
     let resolvedURL: String?
+    let repositoryVisibility: Visibility?
+    var repositoryLink: String? {
+        guard release.url == nil, release.repository_id != nil, resolvedURL != nil else { return nil }
+        if let repositoryVisibility {
+            return repositoryVisibility.rawValue + " repository"
+        }
+        return "Repository link"
+    }
+
     var id: UUID {
         release.id
     }
 
-    enum Keys: String, CodingKey { case project_name, resolved_url }
+    func matches(_ terms: [Substring], includeProject: Bool = true) -> Bool {
+        guard !terms.isEmpty else { return true }
+        let r = release
+        let text = [includeProject ? projectName : nil, r.label, r.channel, r.format, r.version, r.state.rawValue,
+                    r.visibility.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
+        return terms.allSatisfy { text.contains($0) }
+    }
+
+    enum Keys: String, CodingKey { case project_name, resolved_url, repository_visibility }
     init(from decoder: Decoder) throws {
         release = try Release(from: decoder)
         let box = try decoder.container(keyedBy: Keys.self)
         projectName = try box.decode(String.self, forKey: .project_name)
         resolvedURL = try box.decodeIfPresent(String.self, forKey: .resolved_url)
+        repositoryVisibility = try box.decodeIfPresent(Visibility.self, forKey: .repository_visibility)
     }
 }
 
+enum ReleaseWindow: String, CaseIterable, Sendable {
+    case all = "All dates"
+    case upcoming = "Upcoming"
+    case overdue = "Overdue"
+    case today = "Today"
+    case week = "Next 7 days"
+    case unscheduled = "Undated"
+
+    var help: String {
+        switch self {
+        case .all: "All releases, grouped by state"
+        case .upcoming: "All planned and ready releases, earliest date first"
+        case .overdue: "Unfinished releases planned before today"
+        case .today: "Unfinished releases due today"
+        case .week: "Unfinished releases due today or in the next six days"
+        case .unscheduled: "Unfinished releases without a planned date"
+        }
+    }
+
+    func includes(_ r: Release, day: String, end: String) -> Bool {
+        if self == .all {
+            return true
+        }
+        guard r.isUpcoming else { return false }
+        switch self {
+        case .all, .upcoming: return true
+        case .today: return r.planned_date == day
+        case .overdue: return r.planned_date.map { $0 < day } ?? false
+        case .week: return r.planned_date.map { $0 >= day && $0 < end } ?? false
+        case .unscheduled: return r.planned_date == nil
+        }
+    }
+}
+
+struct QueueResults {
+    var items: [QueueItem] = []
+    var counts: [ReleaseWindow: Int] = [:]
+}
+
 struct QueueFilters: Equatable, Sendable {
-    static let schedules = ["Upcoming", "Due Today", "Overdue", "Unscheduled"]
     var query = ""
     var channel = ""
     var visibility = ""
     var state = ""
+    var window: ReleaseWindow = .all
 
-    func apply(to items: [QueueItem], day: String = Day.string()) -> [QueueItem] {
+    // Compute counts before applying the date window so the controls show
+    // how many releases each alternative would reveal.
+    func results(_ items: [QueueItem], day: String = Day.string()) -> QueueResults {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
         let channel = self.channel.lowercased()
-        return items.filter { item in
+        let nextWeek = Day.date(day).flatMap {
+            Calendar(identifier: .gregorian).date(byAdding: .day, value: 7, to: $0)
+        }.map(Day.string) ?? day
+        var result = QueueResults()
+        for item in items {
             let r = item.release
             guard channel.isEmpty || r.channel.lowercased() == channel,
                   visibility.isEmpty || r.visibility.rawValue == visibility,
-                  matches(r, day: day) else { return false }
-            if terms.isEmpty {
-                return true
+                  state.isEmpty || r.state.rawValue == state else { continue }
+            guard item.matches(terms) else { continue }
+            for date in ReleaseWindow.allCases where date.includes(r, day: day, end: nextWeek) {
+                result.counts[date, default: 0] += 1
+                if date == window {
+                    result.items.append(item)
+                }
             }
-            let text = [item.projectName, r.label, r.channel, r.format, r.version, r.state.rawValue,
-                        r.visibility.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
-            return terms.allSatisfy { text.contains($0) }
         }
-    }
-
-    private func matches(_ r: Release, day: String) -> Bool {
-        if state.isEmpty || state == r.state.rawValue {
-            return true
+        if window != .all {
+            result.items.sort { Release.earlier($0.release, $1.release) }
         }
-        guard r.isUpcoming else { return false }
-        switch state {
-        case "Upcoming": return true
-        case "Due Today": return r.planned_date == day
-        case "Overdue": return r.planned_date.map { $0 < day } ?? false
-        case "Unscheduled": return r.planned_date == nil
-        default: return false
-        }
+        return result
     }
 }
 

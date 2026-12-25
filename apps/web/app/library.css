@@ -172,6 +172,55 @@
   text-overflow: ellipsis;
   font-size: 13px;
 }
+.queue-dates {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.queue-dates button {
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+.queue-dates button:hover {
+  background: var(--hover);
+}
+.queue-dates button[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--selected);
+  font-weight: 600;
+}
+.queue-dates span {
+  line-height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.queue-dates [aria-pressed="true"] span {
+  background: var(--paper);
+  color: inherit;
+}
+.queue-row .row-main > .status {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.queue-row .destination {
+  color: var(--muted);
+  font-size: 12px;
+}
 .queue-result {
   display: flex;
   align-items: center;

@@ -66,6 +66,7 @@ struct PromptPreview: Identifiable {
     var selectedRelease: UUID?
     var expandedProject = false
     var showingJump = false
+    private var editAfterJump: Draft?
     var queueFilters = QueueFilters()
     var searchLabel: String {
         destination == .queue ? "Find Releases" : "Find Projects"
@@ -281,6 +282,7 @@ struct PromptPreview: Identifiable {
         selectedRelease = nil
         expandedProject = false
         showingJump = false
+        editAfterJump = nil
         savedViewID = nil
         queueFilters = QueueFilters()
         order = .activity
@@ -341,6 +343,24 @@ struct PromptPreview: Identifiable {
         let saved = view.filters
         navigate(saved[flag: "archived"] ? .archive : saved[flag: "favorite"] ? .favorites : .projects,
                  saved: saved, viewID: view.id)
+    }
+
+    func jump(to release: QueueItem) {
+        navigate(.queue)
+        select(release.release.project_id, release: release.id)
+    }
+
+    // SwiftUI can present the editor only after the search sheet closes.
+    func jump(to draft: Draft) {
+        editAfterJump = draft
+        showingJump = false
+    }
+
+    func jumpClosed() {
+        defer { editAfterJump = nil }
+        if let draft = editAfterJump, account != nil, !showingSheet {
+            edit(draft)
+        }
     }
 
     func jump(to item: Summary) {

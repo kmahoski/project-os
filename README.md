@@ -23,14 +23,16 @@ Project OS is a self-hosted workspace for software, research and publishing. Ope
 
 ## A Week Away From a Project
 
-1. Press **⌘K** or **Ctrl+K** on the web and find a project by name. On Mac, press **⌘K**. Search the library for tools or technologies such as C++, Next.js or Xcode. Include notes and prompts only when needed.
+1. Press **⌘K** on Mac or **Ctrl+K** on the web to find a project, release, saved view or kept draft. Use the arrow keys and Return to open a match. **Shift+Return** on a saved view opens Rename.
 2. **Resume Project** brings together the next action and the context for it. On Mac, link a folder once to reveal it in Finder or open it in VS Code. Folder links stay on that Mac.
 3. Use **Copy Prompt** for the exact stored text, including whitespace. **Copy Handoff** opens editable Markdown with private links, notes and prompt text excluded by default. No AI account or API key is required.
-4. Find a release by project, title, format or version in **Publishing Queue**. Combine a state or schedule filter with channel and visibility. Press Return in the search field to open the first match. A live public notebook can sit alongside a private research repository. Kindle, paperback and hardcover editions can each have a different release date. The queue never publishes anything.
+4. Find a release by project, title, format or version in **Publishing Queue**. Combine a release state, channel and visibility with a date range. **Next 7 days** includes today and the following six days. Press Return in the search field to open the first match. A live public notebook can sit alongside a private research repository. Kindle, paperback and hardcover editions can each have a different release date. The queue never publishes anything.
+
+Search Projects for a name and tool together, such as `Atlas C++`. Choose **Exact Phrase** for consecutive text. Existing saved searches keep their original matching behavior. Include notes and prompts only when needed.
 
 ## Quick Start
 
-> **Upgrading from 0.1.0?** Apply [migration 006](supabase/migrations/20261221000600_write_confirmation.sql) before updating either client. It lets the app confirm a save if the response was lost. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
+> **Upgrading an existing installation?** Apply pending migrations in order through [007](supabase/migrations/20261225000700_search_and_release_links.sql) before updating either client. This adds cross-field search and identifies repository links in the queue. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
 
 The verified development environment uses Apple silicon, Node 22.24.0, pnpm 9.15.9, PostgreSQL 17 command-line tools on your PATH and Xcode 27 for the Mac app. The web app can run independently. The pinned Supabase CLI runs the local backend. See [setup and prerequisites](docs/SETUP.md) for details.
 
@@ -69,7 +71,7 @@ flowchart LR
   Mac -. "device only" .-> Folder["Folder bookmark"]
 ```
 
-Both clients use one Supabase identity and read the same records. The Mac client works with Next stopped. Writes check revisions before saving. If another window changed a record, review the current values and merge or reload. Drafts stay in memory, so save before closing.
+Both clients use one Supabase identity and read the same records. The Mac client works with Next stopped. Writes check revisions before saving. If another window changed a record, compare the values and choose **Use saved** for individual overlapping fields before merging. Reload discards your edits after confirmation. Drafts stay in memory, so save before closing.
 
 | Directory | Contents |
 | --- | --- |

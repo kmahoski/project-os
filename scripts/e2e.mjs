@@ -32,6 +32,7 @@ try {
     "revisions",
     "library",
     "interrupt",
+    "clipboard",
     "responsive",
     "writing",
     "sessions",

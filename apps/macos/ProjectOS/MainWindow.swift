@@ -74,7 +74,7 @@ struct MainWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $model.showingJump) { QuickOpen() }
+        .sheet(isPresented: $model.showingJump, onDismiss: { model.jumpClosed() }) { QuickOpen() }
         .sheet(item: $model.editing) { draft in Editor(draft: draft).id(draft.id) }
         .sheet(item: $model.promptPreview) { preview in PromptSheet(prompt: preview.value) }
         .sheet(item: $model.handoff) { detail in HandoffSheet(detail: detail) }

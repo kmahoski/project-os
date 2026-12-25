@@ -23,6 +23,7 @@ type Case =
   | "sessions"
   | "access"
   | "daily"
+  | "clipboard"
   | "interrupt";
 export type Login = { email: string; password: string };
 export type Snapshot = {

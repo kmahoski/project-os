@@ -28,6 +28,20 @@
     grid-area: 1 / 3;
   }
 }
+@container (max-width: 720px) {
+  .queue-dates {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .queue-dates button {
+    padding-inline: 2px;
+    min-height: 36px;
+    gap: 5px;
+    white-space: normal;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+}
 @container (max-width: 480px) {
   .queue-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -458,6 +472,18 @@
 @media (max-width: 370px) {
   .modal footer:has(.mr-auto) .primary[formnovalidate] {
     flex: 1 0 100%;
+  }
+  .queue-dates button {
+    gap: 2px;
+    font-size: 11.5px;
+  }
+  .jump-scopes button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .palette .command-hints {
+    gap: 6px 10px;
+    padding: 8px 12px;
   }
   .conflict dl > div {
     grid-template-columns: minmax(0, 1fr);

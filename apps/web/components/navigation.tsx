@@ -24,7 +24,14 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { pages, type Section, type WorkspaceOptions } from "@/lib/domain";
+import {
+  pages,
+  searchFilters,
+  matchesRelease,
+  type QueueItem,
+  type Section,
+  type WorkspaceOptions,
+} from "@/lib/domain";
 import type { SavedFilter } from "@/lib/database";
 import { IconButton, KindIcon, Modal, opensDialog } from "./ui";
 
@@ -178,25 +185,41 @@ export function Sidebar({
   );
 }
 
-export type CommandItem = { label: string; icon: LucideIcon; run: () => void };
+const scopes = ["All", "Releases", "Views", "Drafts"] as const;
+type Scope = (typeof scopes)[number];
+export type CommandItem = {
+  label: string;
+  icon: LucideIcon;
+  run: () => void;
+  detail?: string;
+  key?: string;
+  scope?: Scope;
+  rename?: () => void;
+};
+type Result = CommandItem & { projectKind?: string | null };
 export function Palette({
   capture,
   navigate,
   close,
   extras,
   jump,
+  openRelease,
 }: {
   jump: (id: string, archived: boolean) => void;
+  openRelease: (item: QueueItem) => void;
   capture: () => void;
   navigate: (s: Section) => void;
   close: () => void;
   extras: CommandItem[];
 }) {
+  const [scope, setScope] = useState<Scope>("All");
+  const all = scope === "All";
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const results = useRef<HTMLDivElement>(null);
   const submitted = useRef<HTMLInputElement | null>(null);
-  const term = query.trim().toLowerCase();
+  const term = query.trim().normalize().toLowerCase();
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(term), 160);
@@ -205,18 +228,20 @@ export function Palette({
 
   const projects = useQuery({
     queryKey: ["jump", debounced],
-    enabled: term === debounced,
+    enabled: all && term === debounced,
     queryFn: async ({ signal }) => {
       const [active, archive] = await Promise.all([
-        api.projects({ query: debounced }, "activity", true, 0, 6, signal),
+        api.projects(searchFilters(debounced), "activity", true, 0, 6, signal),
         debounced
-          ? api.projects({ query: debounced, archived: true }, "activity", true, 0, 3, signal)
+          ? api.projects(searchFilters(debounced, { archived: true }), "activity", true, 0, 3, signal)
           : undefined,
       ]);
       return [...active.items, ...(archive?.items ?? [])];
     },
     gcTime: 0,
   });
+  const findReleases = scope === "Releases" || (all && !!term);
+  const queue = useQuery({ queryKey: ["queue"], queryFn: api.queue, enabled: findReleases });
   const commands: CommandItem[] = [
     { label: "New Project", icon: Plus, run: capture },
     ...extras,
@@ -225,23 +250,48 @@ export function Palette({
       icon: destinations[s],
       run: () => navigate(s),
     })),
-  ].filter((item) => item.label.toLowerCase().includes(term));
-  const matches = debounced === term ? (projects.data ?? []) : [];
-  const loading = debounced !== term || projects.isPending;
-  const items = [
+  ].filter(
+    (item: CommandItem) =>
+      (all || item.scope === scope) && item.label.normalize().toLowerCase().includes(term),
+  );
+  const matches = all && debounced === term ? (projects.data ?? []) : [];
+  const findingProjects = all && (debounced !== term || projects.isPending);
+  const loading = findingProjects || (findReleases && queue.isPending);
+  const terms = term.split(/\s+/).filter(Boolean);
+  // In All, project-name hits should lead to the project only. In Releases
+  // include the parent name so every deliverable can be found by its owner.
+  const releases =
+    findReleases && !findingProjects
+      ? (queue.data ?? []).filter((item) => matchesRelease(item, terms, !all))
+      : [];
+  const items: Result[] = [
     ...commands,
-    ...matches.map((p) => ({ label: p.name, run: () => jump(p.id, !!p.archived_at) })),
+    ...matches.map((p) => ({
+      key: p.id,
+      label: p.name,
+      projectKind: p.kind,
+      icon: FolderKanban,
+      detail: [p.archived_at ? "Archived" : p.status, p.kind, p.next_action].filter(Boolean).join(" · "),
+      run: () => jump(p.id, !!p.archived_at),
+    })),
+    ...(all ? releases.slice(0, 6) : releases).map((r) => ({
+      key: "release-" + r.id,
+      icon: Send,
+      label: [r.label, r.format, r.version].filter(Boolean).join(" · "),
+      detail: [r.project_name, r.channel, r.state].join(" · "),
+      run: () => openRelease(r),
+    })),
   ];
-  const first = matches[0];
+  const first = items[0];
   useEffect(() => {
     if (loading || !submitted.current) return;
     const field = submitted.current;
     submitted.current = null;
     if (first && field === document.activeElement) {
       close();
-      jump(first.id, !!first.archived_at);
+      first.run();
     }
-  }, [loading, first, close, jump]);
+  }, [loading, first, close]);
   const selectedIndex = Math.max(0, Math.min(items.length - 1, index));
   const choose = (item: Pick<CommandItem, "run">) => {
     close();
@@ -249,7 +299,7 @@ export function Palette({
   };
   useEffect(() => {
     results.current?.children[selectedIndex]?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex]);
+  }, [selectedIndex, scope, term]);
   return (
     <Modal title="Commands" compact close={close} className="palette">
       <div className="modal-body">
@@ -257,9 +307,17 @@ export function Palette({
           <Search />
           <input
             data-first
+            ref={input}
+            onBlur={() => {
+              submitted.current = null;
+            }}
             autoComplete="off"
             aria-label="Search Commands"
-            placeholder="Find a project or command…"
+            placeholder={
+              all
+                ? "Find a project, release or command…"
+                : "Search " + (scope === "Views" ? "saved views" : scope.toLowerCase()) + "…"
+            }
             value={query}
             onChange={(e) => {
               submitted.current = null;
@@ -285,15 +343,30 @@ export function Palette({
               }
               if (e.key === "Enter" && items[selectedIndex]) {
                 e.preventDefault();
-                choose(items[selectedIndex]);
+                const item = items[selectedIndex];
+                choose(e.shiftKey && item.rename ? { run: item.rename } : item);
               }
             }}
           />
         </label>
+        <div className="jump-scopes" role="group" aria-label="Search in">
+          {scopes.map((value) => (
+            <button
+              key={value}
+              aria-pressed={value === scope}
+              onClick={() => {
+                submitted.current = null;
+                setIndex(0);
+                setScope(value);
+                input.current?.focus();
+              }}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
         <div role="listbox" id="commands" aria-label="Commands" ref={results}>
-          {items.map(({ label }, i) => {
-            const project = matches[i - commands.length];
-            const Icon = commands[i]?.icon;
+          {items.map(({ label, key, icon: Icon, detail, projectKind }, i) => {
             return (
               <button
                 type="button"
@@ -301,26 +374,16 @@ export function Palette({
                 tabIndex={-1}
                 id={"command-" + i}
                 aria-selected={i === selectedIndex}
-                key={project?.id ?? label + i}
+                key={key ?? label + i}
                 onPointerMove={(event) => {
                   if (event.pointerType === "mouse") setIndex(i);
                 }}
                 onClick={() => choose(items[i])}
               >
-                {project ? <KindIcon kind={project.kind} /> : <Icon />}
+                {projectKind ? <KindIcon kind={projectKind} /> : <Icon />}
                 <span className="row-main">
                   <strong>{label}</strong>
-                  {project && (
-                    <span>
-                      {[
-                        project.archived_at ? "Archived" : project.status,
-                        project.kind,
-                        project.next_action,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
+                  {detail && <span>{detail}</span>}
                 </span>
                 {i === selectedIndex && <CornerDownLeft />}
               </button>
@@ -329,12 +392,16 @@ export function Palette({
         </div>
         {loading ? (
           <p role="status" className="line hint">
-            <LoaderCircle className="spin" /> Searching projects…
+            <LoaderCircle className="spin" /> Searching…
           </p>
-        ) : projects.isError ? (
-          <p role="status">Couldn’t search projects. Check your connection.</p>
+        ) : (all && projects.isError) || (findReleases && queue.isError) ? (
+          <p role="status">Some results are unavailable. Check your connection.</p>
         ) : (
-          !items.length && <p role="status">No matching projects or commands.</p>
+          !items.length && (
+            <p role="status">
+              {scope === "Drafts" && !term ? "No kept drafts in this session." : "No matching results."}
+            </p>
+          )
         )}
       </div>
       <footer className="command-hints">
@@ -350,9 +417,15 @@ export function Palette({
         <span>
           <kbd>Enter</kbd> Open
         </span>
-        <span>
-          <kbd>Esc</kbd> Close
-        </span>
+        {items[selectedIndex]?.rename ? (
+          <button className="quiet" onClick={() => choose({ run: items[selectedIndex].rename! })}>
+            <kbd>⇧ Enter</kbd> Rename
+          </button>
+        ) : (
+          <span>
+            <kbd>Esc</kbd> Close
+          </span>
+        )}
       </footer>
     </Modal>
   );
