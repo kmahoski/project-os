@@ -19,6 +19,8 @@ The install may warn that ESLint 9 is deprecated. The pinned Next.js configurati
 
 ## First Run
 
+Before signing in or testing, check the API, PostgreSQL and shadow ports in `supabase/config.toml`. On macOS, `lsof -nP -iTCP -sTCP:LISTEN` shows which processes own listening ports. A loopback address can point through an SSH tunnel. If another service owns a port, leave it running and wait for the port to become available or choose three unused ports locally. After a port change, run `pnpm db:start` for this checkout, restart the web server and rebuild the Mac app. Keep machine-specific ports out of commits.
+
 ```sh
 bash scripts/check-disk.sh && pnpm install --frozen-lockfile
 pnpm exec supabase config validate

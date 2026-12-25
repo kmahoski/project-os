@@ -168,6 +168,27 @@ export async function fit(page: Page) {
         .map((node) => [node.className || node.nodeName, node.clientWidth, node.scrollWidth]),
     );
   expect(errors).toEqual([]);
+  // An input can clip the placeholder even when its surrounding row fits.
+  const clipped = await page.locator(".search input:placeholder-shown").evaluateAll((inputs) => {
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:fixed;visibility:hidden;white-space:pre;width:max-content";
+    document.body.append(probe);
+    const hints = [];
+    for (const input of inputs) {
+      if (!(input instanceof HTMLInputElement) || !input.clientWidth) continue;
+      const style = getComputedStyle(input);
+      const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      probe.style.fontFamily = style.fontFamily;
+      probe.style.fontSize = style.fontSize;
+      probe.style.fontWeight = style.fontWeight;
+      probe.style.letterSpacing = style.letterSpacing;
+      probe.textContent = input.placeholder;
+      if (probe.offsetWidth > available + 1) hints.push([input.placeholder, available, probe.offsetWidth]);
+    }
+    probe.remove();
+    return hints;
+  });
+  expect(clipped).toEqual([]);
 }
 
 export async function snap(page: Page, name: string) {

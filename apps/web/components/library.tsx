@@ -632,7 +632,8 @@ export function Publishing({
             type="search"
             autoComplete="off"
             aria-label="Search Releases"
-            placeholder="Search releases, projects, versions…"
+            placeholder="Find a release or project"
+            title="Search by release, project, format, version, channel, state or visibility"
             value={query}
             onChange={(e) => change({ ...filters, query: e.target.value })}
             onKeyDown={(event) => {

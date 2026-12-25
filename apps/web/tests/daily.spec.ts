@@ -161,6 +161,8 @@ test("daily workspace · resume, jump across the library and edit the right rele
   }
   await page.setViewportSize({ width: 320, height: 510 });
   await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await fit(page);
   await button(modal(page), "Views").click();
   await search.fill("Active Research");
   await expect(modal(page).getByRole("option")).toHaveCount(1);
