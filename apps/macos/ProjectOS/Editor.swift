@@ -4,6 +4,7 @@ struct Editor: View {
     @Environment(Workspace.self) private var model
     @State var draft: Draft
     @State private var remote: Detail?
+    @State private var choices: [String: MergeChoice] = [:]
     @State private var conflict: ServerValue?
     @State private var awaitingReview: PromptInfo?
     @State private var reviewID: UUID?
@@ -39,7 +40,7 @@ struct Editor: View {
     }
 
     private var cannotSubmit: Bool {
-        model.saving || checking || conflict != nil || missing != nil || awaitingReview != nil ||
+        model.saving || checking || (checkFailed && draft.resumedEditing) || conflict != nil || missing != nil || awaitingReview != nil ||
             draft.needsRepositoryChoice(in: remote) ||
             (draft.changed.isEmpty && draft.expected > 0 && !isPrompt)
     }
@@ -368,23 +369,83 @@ struct Editor: View {
         ), multiple: true)
     }
 
+    private func fieldName(_ key: String) -> String {
+        switch key {
+        case "ides": "IDEs"
+        case "url": "URL"
+        case "ai_tools": "AI Tools"
+        case "repository_id": "Linked Repository"
+        default: key.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    private func comparisonValue(_ value: Value, key: String) -> String {
+        if key == "repository_id", !value.text.isEmpty {
+            return remote?.repositories.first { $0.id.uuidString == value.text }?.label ?? "Repository unavailable"
+        }
+        return value.display.isEmpty || value == .null ? "Empty" : value.display
+    }
+
+    private func conflictRow(_ row: ConflictField, revision: Int) -> some View {
+        let key = row.id
+        let name = fieldName(key)
+        let choice = MergeChoice(revision: revision, local: row.local)
+        let selected = choices[key] == choice
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name).font(.callout.bold())
+                Spacer(minLength: 6)
+                if row.overlap {
+                    Toggle("Use saved value", isOn: Binding(
+                        get: { selected },
+                        set: { choices[key] = $0 ? choice : nil }
+                    )).toggleStyle(.checkbox).font(.callout)
+                        .accessibilityLabel("Use saved " + name)
+                        .disabled(checking || checkFailed || model.saving)
+                }
+            }
+            if row.overlap {
+                HStack(alignment: .top, spacing: 8) {
+                    comparison("Your draft", value: comparisonValue(row.local, key: key), keep: !selected)
+                    comparison("Saved", value: comparisonValue(row.saved, key: key), keep: selected)
+                }
+            } else {
+                Text(verbatim: comparisonValue(row.saved, key: key)).textSelection(.enabled)
+            }
+        }
+    }
+
+    private func comparison(_ title: String, value: String, keep: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption.bold()).foregroundStyle(.secondary)
+            Text(verbatim: value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(7).frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(keep ? Color.accentColor.opacity(0.09) : Color(nsColor: .textBackgroundColor),
+                    in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(keep ? Color.accentColor : Color.clear))
+    }
+
     private func conflictPanel(_ server: ServerValue) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("A Newer Version Is Available").font(.headline)
-            Text(server.updateConfirmed
+        let confirmed = server.updateConfirmed || (isPrompt ? remote?.prompts.contains { $0.id == draft.id } == true : draft.expected == 0 && draft.pending != nil)
+        let rows = draft.reviewFields(server.fields, confirmed: confirmed)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("A Newer Version Is Available").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(confirmed
                 ? "Your last save succeeded. Merge keeps the edits you made since then."
-                : "Review the current server values. Merging keeps your edited fields and updates the rest.")
+                : "Merge keeps your edits. Choose saved values below to replace individual fields.")
                 .font(.callout)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(server.fields.keys.sorted(), id: \.self) { key in
-                        if server.fields[key] != draft.original[key] {
-                            Text(key.replacingOccurrences(of: "_", with: " ").capitalized).font(.caption.bold())
-                            Text(verbatim: server.fields[key]?.display ?? "—").textSelection(.enabled)
-                        }
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(maxHeight: 100)
+            let count = rows.filter(\.overlap).count
+            if count > 0 {
+                Text(count == 1 ? "1 overlapping edit" : "\(count) overlapping edits").font(.callout.bold())
+            }
+            if !rows.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(rows) { row in conflictRow(row, revision: server.revision) }
+                    }.padding(2).frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxHeight: 136)
+            }
             HStack {
                 Button("Reload") { confirmReload = true }
                 Button("Merge Changes") { merge(keep: true) }
@@ -398,7 +459,8 @@ struct Editor: View {
         let previous = draft
         let alreadySaved = isPrompt && remote?.prompts.contains(where: { $0.id == draft.id }) == true
         draft.rebase(on: conflict.fields, revision: conflict.revision, keepChanges: keep,
-                     promptAlreadySaved: alreadySaved, updateConfirmed: conflict.updateConfirmed)
+                     promptAlreadySaved: alreadySaved, updateConfirmed: conflict.updateConfirmed, choices: choices)
+        choices.removeAll()
         if previous.id != draft.id {
             model.discard(previous)
             model.edit(draft)

@@ -1,4 +1,12 @@
-import { canRecover, changed, hasUnsavedWork, startDraft, rebase, recoverDraft } from "../lib/edit";
+import {
+  reviewFields,
+  canRecover,
+  changed,
+  hasUnsavedWork,
+  startDraft,
+  rebase,
+  recoverDraft,
+} from "../lib/edit";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -33,6 +41,37 @@ const fixture = (name: string) =>
 const record: Detail = fixture("detail");
 const prompt: PromptVersion = fixture("prompt");
 
+test("field choices expire on a new revision or edit and compare against the confirmed write", () => {
+  const original = startDraft("projects", { item: record.project });
+  const prior = { ...original.values, next_action: "Committed action", client: "Committed client" };
+  const draft = {
+    ...original,
+    pending: { request: "earlier", values: prior },
+    values: { ...prior, next_action: null, name: "My name" },
+  };
+  const saved = { ...prior, next_action: "Revised action", name: "New shared name", client: "New client" };
+  const version = draft.expected + 2;
+  const choices = {
+    next_action: { revision: version, local: null },
+    client: { revision: version, local: prior.client },
+  };
+  const fields = reviewFields(draft, saved, true);
+  assert.deepEqual(
+    fields
+      .filter((f) => f.overlap)
+      .map((f) => f.key)
+      .sort(),
+    ["name", "next_action"],
+  );
+  assert.deepEqual(changed(rebase(draft, saved, version, true, true, choices)), [["name", "My name"]]);
+  assert.equal(rebase(draft, saved, version + 1, true, true, choices).values.next_action, null);
+  const revised = { ...draft, values: { ...draft.values, next_action: "Updated after review" } };
+  assert.equal(
+    rebase(revised, saved, version, true, true, choices).values.next_action,
+    "Updated after review",
+  );
+  assert.equal(rebase(draft, saved, version, false, true, choices).values.name, saved.name);
+});
 test("reads the shared schema without date or prompt conversion", () => {
   assert.equal(prompt.project_id, record.project.id);
   assert.equal(record.prompts[0].id, prompt.id);

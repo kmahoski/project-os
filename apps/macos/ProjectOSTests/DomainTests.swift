@@ -196,6 +196,33 @@ enum Fixture {
         XCTAssertNotEqual(first.requestID, draft.message().requestID)
     }
 
+    func testMergeChoicesApplyOnlyToTheValuesReviewed() throws {
+        let detail: Detail = try Fixture.read("detail")
+        var draft = Draft(detail.project)
+        draft.values["next_action"] = .text("Submitted")
+        draft.values["client"] = .text("Submitted client")
+        draft.pending = draft.message()
+        draft.values["next_action"] = .null
+        draft.values["name"] = .text("My name")
+        var saved = detail.project.fields
+        saved["next_action"] = .text("Updated action")
+        saved["client"] = .text("New client")
+        saved["name"] = .text("New shared name")
+        let revision = draft.expected + 2
+        let choices = ["next_action": MergeChoice(revision: revision, local: .null)]
+        let fields = draft.reviewFields(saved, confirmed: true)
+        XCTAssertEqual(fields.filter(\.overlap).map(\.id), ["name", "next_action"])
+        var newer = draft
+        newer.rebase(on: saved, revision: revision + 1, keepChanges: true, updateConfirmed: true, choices: choices)
+        XCTAssertEqual(newer.values["next_action"], .null)
+        var typed = draft
+        typed.values["next_action"] = .text("After review")
+        typed.rebase(on: saved, revision: revision, keepChanges: true, updateConfirmed: true, choices: choices)
+        XCTAssertEqual(typed.values["next_action"], .text("After review"))
+        draft.rebase(on: saved, revision: revision, keepChanges: true, updateConfirmed: true, choices: choices)
+        XCTAssertEqual(draft.changed, ["name": .text("My name")])
+    }
+
     func testMergeIsExplicitAndKeepsLocalFieldsOnly() throws {
         let detail: Detail = try Fixture.read("detail")
         var draft = Draft(detail.project)

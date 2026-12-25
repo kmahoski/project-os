@@ -22,6 +22,9 @@ import {
 } from "@/lib/domain";
 import {
   canRecover,
+  reviewFields,
+  prefersSaved,
+  type MergeChoices,
   changed,
   editable,
   hasUnsavedWork,
@@ -44,6 +47,28 @@ type EditorProps = {
   commit: (write: Write) => Promise<void>;
 };
 
+function fieldLabel(key: string) {
+  return (
+    (
+      { ides: "IDEs", url: "URL", ai_tools: "AI Tools", repository_id: "Linked Repository" } as Record<
+        string,
+        string
+      >
+    )[key] ??
+    key
+      .split("_")
+      .map((word) => word[0].toUpperCase() + word.slice(1))
+      .join(" ")
+  );
+}
+
+function fieldText(value: Json) {
+  if (Array.isArray(value)) return value.join(", ") || "None";
+  if (typeof value === "object" && value) return JSON.stringify(value);
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return value || "Empty";
+}
+
 export function Editor({ draft, options, update, close, commit }: EditorProps) {
   const cache = useQueryClient();
   const { kind, id, values, expected, parent, capture } = draft;
@@ -62,6 +87,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     else if (previousControl.current?.isConnected) previousControl.current.focus();
     if (!leaving) previousControl.current = null;
   }, [leaving]);
+  const [choices, setChoices] = useState<MergeChoices>({});
   const [race, setRace] = useState(false);
   const [reviewVersion, setReviewVersion] = useState<string>();
   const modified = changed(draft);
@@ -102,7 +128,9 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
         (kind === "saved_filters" ? !!options : detail.isSuccess) &&
         actual !== expected);
   const cannotSubmit =
-    busy || (!replay && (stale || unresolvedRepository)) || (!isPrompt && expected > 0 && !modified.length);
+    busy ||
+    (!replay && (stale || unresolvedRepository || (!!draft.pending && !!detailId && !detail.isSuccess))) ||
+    (!isPrompt && expected > 0 && !modified.length);
   const removed =
     stale && !replay && !detail.isFetching && !detail.isError && canRecover(draft, record, options);
   const showError = !!error && !stale && !missingRepository;
@@ -152,6 +180,12 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     : item
       ? editable(kind, item)
       : undefined;
+  const confirmed =
+    promptAlreadySaved ||
+    receipt.data === true ||
+    (!isPrompt && expected === 0 && !!draft.pending && !!item);
+  const differences = current && stale && !replay ? reviewFields(draft, current, confirmed) : [];
+  const overlaps = differences.filter((field) => field.overlap).length;
   function set(key: string, value: Json) {
     const patch: Fields = { [key]: value };
     if (kind === "links" && key === "kind" && value !== "Conversation") patch.original = false;
@@ -166,7 +200,8 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     }
     setPreview(false);
     setReload(false);
-    update(rebase(draft, current, actual, keep, promptAlreadySaved || receipt.data === true));
+    update(rebase(draft, current, actual, keep, confirmed, choices));
+    setChoices({});
     setReviewVersion(undefined);
     setError("");
     setRace(false);
@@ -425,7 +460,11 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
               <h3 tabIndex={-1} ref={conflictTitle}>
                 A Newer Version Is Available
               </h3>
-              <p>Review the saved fields below. Merge keeps your edits and updates the other fields.</p>
+              <p>
+                {confirmed
+                  ? "Your last save succeeded. Merge keeps the edits you made since then."
+                  : "Merge keeps your edits. Choose saved values below to replace individual fields."}
+              </p>
               {checking ? (
                 receipt.isError ? (
                   <Notice retry={() => void receipt.refetch()}>
@@ -440,28 +479,64 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                 </button>
               ) : current && actual !== expected ? (
                 <>
-                  {checkReceipt && receipt.data && (
-                    <p>Your last save succeeded. Merge keeps the edits you made since then.</p>
+                  {differences.length > 0 && (
+                    <details open>
+                      <summary>
+                        Saved values
+                        {overlaps > 0 && ` · ${overlaps} overlapping ${overlaps === 1 ? "edit" : "edits"}`}
+                      </summary>
+                      <dl aria-label="Saved changes" tabIndex={0}>
+                        {differences.map(({ key, saved, local, overlap }) => {
+                          const label = fieldLabel(key);
+                          const prefer = prefersSaved(choices, actual!, key, local);
+                          const display = (value: Json) =>
+                            key === "repository_id" && value
+                              ? (record?.repositories.find((r) => r.id === value)?.label ??
+                                "Repository unavailable")
+                              : fieldText(value);
+                          return (
+                            <div key={key} className={overlap ? "overlap" : ""}>
+                              <dt>
+                                {label}
+                                {overlap && (
+                                  <label className="checkbox">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={"Use saved " + label}
+                                      checked={prefer}
+                                      onChange={(event) => {
+                                        const next = { ...choices };
+                                        if (event.target.checked) next[key] = { revision: actual!, local };
+                                        else delete next[key];
+                                        setChoices(next);
+                                      }}
+                                    />
+                                    Use saved
+                                  </label>
+                                )}
+                              </dt>
+                              <dd>
+                                {overlap ? (
+                                  <div className="compare-values">
+                                    <div data-keep={!prefer}>
+                                      <span>Your draft</span>
+                                      {display(local)}
+                                    </div>
+                                    <div data-keep={prefer}>
+                                      <span>Saved</span>
+                                      {display(saved)}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  display(saved)
+                                )}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    </details>
                   )}
-                  <details open>
-                    <summary>Current Server Values</summary>
-                    <dl>
-                      {Object.entries(current)
-                        .filter(([k, value]) => JSON.stringify(value) !== JSON.stringify(draft.initial[k]))
-                        .map(([key, value]) => (
-                          <div key={key}>
-                            <dt>{key.replaceAll("_", " ")}</dt>
-                            <dd>
-                              {Array.isArray(value)
-                                ? value.join(", ")
-                                : typeof value === "object" && value
-                                  ? JSON.stringify(value)
-                                  : String(value ?? "—")}
-                            </dd>
-                          </div>
-                        ))}
-                    </dl>
-                  </details>
                   <div className="line">
                     <button type="button" onClick={() => merge(false)}>
                       Reload

@@ -117,6 +117,7 @@ test("two editors keep their own drafts, merge deliberately and retry safely", a
   await peer.goto(page.url());
   await edit(peer);
   await action(peer).fill("Edited in another window");
+  await field(modal(peer), "Description").fill("My local description");
   await edit(page);
   await action(page).fill("Write the figure legend");
   await field(modal(page), "Description").fill("Shared description from the first window");
@@ -127,6 +128,12 @@ test("two editors keep their own drafts, merge deliberately and retry safely", a
   await expect(modal(peer)).toContainText("A Newer Version Is Available");
   await expect(modal(peer).locator(".conflict")).toContainText("Write the figure legend");
   await expect(action(peer)).toHaveValue("Edited in another window");
+  const savedDescription = modal(peer).getByRole("checkbox", { name: "Use saved Description" });
+  await expect(modal(peer).getByRole("checkbox", { name: "Use saved Next Action" })).not.toBeChecked();
+  await savedDescription.check();
+  await expect(modal(peer).getByRole("textbox", { name: "Description" })).toHaveValue(
+    "My local description",
+  );
   await snap(peer, "conflict-review");
   await peer.setViewportSize({ width: 320, height: 510 });
   const newer = modal(peer).getByRole("heading", { name: "A Newer Version Is Available" });
@@ -146,6 +153,7 @@ test("two editors keep their own drafts, merge deliberately and retry safely", a
   await check(peer, "Review concurrent edits on phone");
   await snap(peer, "conflict-phone");
   await peer.setViewportSize({ width: 1440, height: 920 });
+  await expect(savedDescription).toBeChecked();
   await button(modal(peer), "Merge Changes").click();
   await expect(action(peer)).toHaveValue("Edited in another window");
   await expect(modal(peer).getByRole("textbox", { name: "Description" })).toHaveValue(

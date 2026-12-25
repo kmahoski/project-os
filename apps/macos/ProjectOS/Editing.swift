@@ -170,6 +170,19 @@ struct ChangeConfirmation {
     }
 }
 
+/// Keep an individual choice scoped to the revision and text the user compared.
+struct MergeChoice: Sendable, Equatable {
+    let revision: Int
+    let local: Value
+}
+
+struct ConflictField: Identifiable, Sendable {
+    let id: String
+    let saved: Value
+    let local: Value
+    let overlap: Bool
+}
+
 struct Draft: Identifiable, Sendable {
     let kind: Entity
     private(set) var id: UUID
@@ -303,15 +316,34 @@ struct Draft: Identifiable, Sendable {
                values: expected > 0 && kind != .prompts ? changed : values, requestID: request)
     }
 
+    private func mergeBase(confirmed: Bool) -> Fields {
+        let saved = confirmed || (kind != .prompts && expected == 0)
+        return saved ? original.merging(pending?.values ?? [:]) { _, value in value } : original
+    }
+
+    func reviewFields(_ server: Fields, confirmed: Bool) -> [ConflictField] {
+        let base = mergeBase(confirmed: confirmed)
+        let edited = changes(since: base)
+        return server.compactMap { key, value -> ConflictField? in
+            let before = base[key] == .text("") ? .null : base[key]
+            let after = value == .text("") ? .null : value
+            let initial = original[key] == .text("") ? .null : original[key]
+            guard before != after || initial != after else { return nil }
+            let local = values[key] ?? .null
+            let overlap = before != after && edited[key] != nil && (local == .text("") ? .null : local) != after
+            return ConflictField(id: key, saved: value, local: local, overlap: overlap)
+        }.sorted { a, b in a.overlap == b.overlap ? a.id < b.id : a.overlap }
+    }
+
     mutating func rebase(on server: Fields, revision: Int, keepChanges: Bool,
-                         promptAlreadySaved: Bool = false, updateConfirmed: Bool = false)
+                         promptAlreadySaved: Bool = false, updateConfirmed: Bool = false,
+                         choices: [String: MergeChoice] = [:])
     {
-        // An update sends only changed fields. Reconstruct the entire
-        // submitted baseline once its receipt confirms that it committed.
         let created = kind == .prompts ? promptAlreadySaved : expected == 0
-        let baseline = created || updateConfirmed
-            ? original.merging(pending?.values ?? [:]) { _, submitted in submitted } : original
-        let edits = keepChanges ? changes(since: baseline) : [:]
+        let baseline = mergeBase(confirmed: created || updateConfirmed)
+        let edits: Fields = keepChanges ? changes(since: baseline).filter { key, value in
+            server[key] == baseline[key] || choices[key] != MergeChoice(revision: revision, local: value)
+        } : [:]
         if kind == .prompts && created {
             id = UUID()
         }

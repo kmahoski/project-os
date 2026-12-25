@@ -117,13 +117,40 @@ export function startDraft(
   };
 }
 
+function sameField(a: Json | undefined, b: Json | undefined) {
+  if ((a ?? "") === (b ?? "")) return true;
+  return (
+    !!a && !!b && typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b)
+  );
+}
+
 export function changed(draft: Draft, baseline = draft.initial) {
-  return Object.entries(draft.values).filter(([key, value]) => {
-    const original = baseline[key];
-    if ((original ?? "") === (value ?? "")) return false;
-    if (typeof original !== "object" || typeof value !== "object") return true;
-    return JSON.stringify(original) !== JSON.stringify(value);
-  });
+  return Object.entries(draft.values).filter(([key, value]) => !sameField(value, baseline[key]));
+}
+
+function mergeBase(draft: Draft, confirmed: boolean) {
+  const saved = confirmed || (draft.kind !== "prompt_versions" && draft.expected === 0);
+  return (saved && draft.pending?.values) || draft.initial;
+}
+
+// Choices refer to a particular pair of values. A later server revision or
+// a new local edit to that field must not silently accept a different value.
+export type MergeChoices = Record<string, { revision: number; local: Json }>;
+export function reviewFields(draft: Draft, current: Fields, confirmed: boolean) {
+  const baseline = mergeBase(draft, confirmed);
+  return Object.entries(current)
+    .flatMap(([key, saved]) => {
+      const revisionChanged = !sameField(saved, baseline[key]);
+      if (!revisionChanged && sameField(saved, draft.initial[key])) return [];
+      const local = draft.values[key];
+      const overlap = revisionChanged && !sameField(local, baseline[key]) && !sameField(local, saved);
+      return [{ key, saved, local, overlap }];
+    })
+    .sort((a, b) => Number(b.overlap) - Number(a.overlap));
+}
+
+export function prefersSaved(choices: MergeChoices, revision: number, key: string, local: Json) {
+  return choices[key]?.revision === revision && sameField(choices[key].local, local);
 }
 
 export function hasUnsavedWork(draft: Draft) {
@@ -157,13 +184,21 @@ export function rebase(
   revision: number,
   keep: boolean,
   confirmed = false,
+  choices: MergeChoices = {},
 ): Draft {
   const isPrompt = draft.kind === "prompt_versions";
   // A matching new ID proves an insert. Updates need a receipt because
   // the new revision could belong entirely to another editor.
   const saved = confirmed || (!isPrompt && draft.expected === 0);
-  const baseline = saved ? draft.pending?.values : draft.initial;
-  const changes = keep ? Object.fromEntries(changed(draft, baseline)) : {};
+  const baseline = mergeBase(draft, confirmed);
+  const changes = keep
+    ? Object.fromEntries(
+        changed(draft, baseline).filter(
+          ([key, local]) =>
+            sameField(current[key], baseline[key]) || !prefersSaved(choices, revision, key, local),
+        ),
+      )
+    : {};
   const values = { ...current, ...changes };
   if (draft.kind === "links" && values.kind !== "Conversation") values.original = false;
   return {
