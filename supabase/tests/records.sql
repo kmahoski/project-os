@@ -110,6 +110,16 @@ begin
   result := public.project_detail(project);
   assert result#>>'{prompts,0,version}'='3' and not (result#>'{prompts,0}' ? 'body');
   assert public.search_projects('{"query":"прва","deep":true}')->>'total'='1';
+  -- Legacy saved searches stay literal. Word mode can span metadata and,
+  -- only with permission, multiple separate notes and prompt versions.
+  assert public.search_projects('{"query":"C++ Prototype"}')->>'total'='0';
+  assert public.search_projects('{"query":"C++   prototype .NET","words":true}')->>'total'='1';
+  assert public.search_projects('{"query":"C++ %","words":true}')->>'total'='0';
+  assert public.search_projects('{"query":"prototype missing","words":true}')->>'total'='0';
+  assert public.search_projects('{"query":"prototype discovery прва","words":true}')->>'total'='0';
+  result := public.search_projects('{"query":"prototype discovery прва second","words":true,"deep":true}');
+  assert result->>'total'='1' and strpos(result::text,'discovery')=0 and strpos(result::text,'Прва')=0;
+  assert not project_data.valid_filters('{"query":"C++","words":"yes"}');
   begin
     update public.prompt_versions set body='changed';
     raise exception 'prompt update';
@@ -125,6 +135,8 @@ begin
   assert public.search_projects('{"channel":["GitHub"],"state":["Planned"]}')->>'total'='0';
   assert public.search_projects('{"publication":["Public"],"status":["In Progress"],"repository_visibility":["Private"]}')->>'total'='1';
   assert public.release_queue()#>>'{1,resolved_url}'='https://github.com/example/demo';
+  assert public.release_queue()#>>'{1,repository_visibility}'='Public';
+  assert public.release_queue()#>>'{0,repository_visibility}' is null;
   begin
     perform public.write_record('repositories',repo,project,1,'{}',gen_random_uuid(),true);
     raise exception 'orphaned release';

@@ -18,6 +18,8 @@ begin
   assert jsonb_array_length(result->'prompt_versions') = 2;
   assert result->'prompt_versions'->0->>'body' = E'  Прва\n\n```\nπ\n```\n';
   assert public.release_queue()->0->>'resolved_url' = 'https://example.org/source';
+  assert public.release_queue()->0->>'repository_visibility' =
+    (select visibility::text from public.repositories where url = 'https://example.org/source');
   assert public.search_projects('{"archived":true}')->>'total' = '1';
   assert public.search_projects('{"query":"C++"}')->>'total' = '1';
   assert public.write_record('saved_filters','00000000-0000-4000-8000-000000000008',null,0,
