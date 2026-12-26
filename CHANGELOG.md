@@ -7,6 +7,7 @@
 - Find notes and prompt versions in the current project. Choose a specific prompt for a handoff and opt into its text separately. Cancel pending reads when switching context.
 - Keep Undo and Redo in sync with Save and Copy in Mac text editors. Clear the previous edit history when replacing a document or discarding a handoff preview.
 - Identify open web sections by their tab titles. Navigate directly to the project list or detail region with assistive technology.
+- Keep the selected tab, filter, command and release visible in forced colors. Keyboard focus on a selected control uses a double outline.
 - Compile the native test host before the timed browser exchange. Suppress automatic page snapshots with temporary sign-in values on browser test failures.
 - On macOS, check the configured local Supabase ports before starting the development stack or connecting tests.
 - Project search can match words across fields. Exact Phrase preserves consecutive text and older saved views keep their matching mode.

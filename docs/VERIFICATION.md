@@ -4,6 +4,7 @@ Use the [local setup](SETUP.md) and synthetic identities only. Run commands from
 
 ## Review Checks
 
+- With forced colors on, open the keyboard picker and move between results. Check the selected scope and command. Tab to a selected control to distinguish keyboard focus. Open a release by name and check its row, schedule filter, active tab and detail highlight. Chrome exercises these states with reduced motion enabled.
 - Apply pending migrations through 008 on the local stack. Search for a name and a separate technology together. Toggle **Exact Phrase**, save the view and check the same mode on the other client. A private note should only contribute matches when explicitly enabled.
 - In the keyboard picker open a release by title and format, rename a saved view with Shift+Return, and resume a kept draft. Check keyboard focus after closing. Search for a word found only in the body of the draft and verify there is no match.
 - Open **View Targets** on Home. Confirm that completed and cancelled work is absent, and that target dates and release dates can differ. Combine overdue work with the next seven days, then save and reload on another client. Relative filters should follow the device across midnight. Check both sort directions with undated rows.

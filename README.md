@@ -36,7 +36,7 @@ Search Projects for a name and tool together, such as `Atlas C++`. Choose **Exac
 
 ## Quick Start
 
-> **Upgrading an existing installation?** Apply pending migrations in order through [008](supabase/migrations/20261226000800_project_targets.sql) before updating either client. Migration 007 adds cross-field search and repository labels. Migration 008 adds target date filters and sorting. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
+> **Upgrading an existing installation?** Apply pending migrations in order through [008](supabase/migrations/20261226000800_project_targets.sql) before updating either client. Migration 007 adds cross-field search and repository labels. Migration 008 adds target date filters and sorting. Update both clients before saving a view with **Today**, **Overdue** or **Next 7 days**. Older clients cannot supply the local calendar day these windows need. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
 
 The verified development environment uses Apple silicon, Node 22.24.0, pnpm 9.15.9, PostgreSQL 17 command-line tools on your PATH and Xcode 27 for the Mac app. The web app can run independently. The pinned Supabase CLI runs the local backend. See [setup and prerequisites](docs/SETUP.md) for details.
 

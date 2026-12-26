@@ -1,6 +1,17 @@
 import { test, expect } from "@playwright/test";
 import { check } from "./axe";
-import { button, capture, detail, edit, field, modal, navigate, signIn, tab } from "./flows";
+import {
+  button,
+  capture,
+  detail,
+  edit,
+  field,
+  inForcedColors,
+  modal,
+  navigate,
+  signIn,
+  tab,
+} from "./flows";
 
 test("accessible workspace, editors, menus and a compact dark layout", async ({ page }) => {
   await page.goto("/");
@@ -16,6 +27,20 @@ test("accessible workspace, editors, menus and a compact dark layout", async ({ 
   await page.keyboard.press("Control+k");
   await expect(field(page, "Search Commands")).toBeFocused();
   await check(page, "Palette");
+  await inForcedColors(page, async () => {
+    const group = modal(page).getByRole("group", { name: "Search in" });
+    const active = group.getByRole("button", { pressed: true });
+    const search = field(page, "Search Commands");
+    await expect(active).toHaveCSS("outline-style", "solid");
+    await search.press("ArrowDown");
+    await expect(search).toBeFocused();
+    const picked = modal(page).getByRole("option", { selected: true });
+    await expect(picked).toHaveCSS("outline-style", "solid");
+    await expect(search).toHaveAttribute("aria-activedescendant", (await picked.getAttribute("id"))!);
+    await active.focus();
+    await expect(active).toHaveCSS("outline-style", "double");
+    await search.focus();
+  });
   await page.keyboard.press("Escape");
   await expect(modal(page)).toHaveCount(0);
   await capture(page, "Accessible Workspace");
@@ -42,6 +67,9 @@ test("accessible workspace, editors, menus and a compact dark layout", async ({ 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page).toHaveTitle("Settings · " + product);
   await check(page, "Dark settings");
+  await inForcedColors(page, async () => {
+    await expect(button(page, "Dark")).toHaveCSS("outline-style", /^(solid|double)$/);
+  });
   await page.reload();
   await expect(page.locator("head > title")).toHaveCount(1);
   await expect(page).toHaveTitle("Settings · " + product);

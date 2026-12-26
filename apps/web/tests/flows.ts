@@ -193,6 +193,19 @@ export async function fit(page: Page) {
   expect(clipped).toEqual([]);
 }
 
+// Chromium can emulate the OS palette. Check non-color selection cues
+// separately from the normal light and dark accessibility scans.
+export async function inForcedColors(page: Page, verify: () => Promise<void>) {
+  if (page.context().browser()?.browserType().name() !== "chromium") return;
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  try {
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    await verify();
+  } finally {
+    await page.emulateMedia({ forcedColors: null, reducedMotion: null });
+  }
+}
+
 export async function snap(page: Page, name: string) {
   if (process.env.PROJECT_OS_REVIEW === "1") {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

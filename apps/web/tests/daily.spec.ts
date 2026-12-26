@@ -1,6 +1,19 @@
 import { test, expect } from "@playwright/test";
 import { check } from "./axe";
-import { button, detail, exportAll, field, fit, modal, navigate, save, signIn, snap, tab } from "./flows";
+import {
+  button,
+  detail,
+  exportAll,
+  field,
+  fit,
+  inForcedColors,
+  modal,
+  navigate,
+  save,
+  signIn,
+  snap,
+  tab,
+} from "./flows";
 
 test("the library recovers its last page and keeps failed refreshes distinguishable from empty searches", async ({
   page,
@@ -218,6 +231,13 @@ test("daily workspace · resume, jump across the library and edit the right rele
   await check(page, "Release lookup");
   await search.press("Enter");
   await expect(detail(page).locator(".highlighted")).toContainText("Kindle");
+  await inForcedColors(page, async () => {
+    await expect(detail(page).locator(".highlighted")).toHaveCSS("outline-style", "solid");
+    await expect(detail(page).locator(".tabs [aria-current]:visible")).toHaveCSS("outline-style", "solid");
+    await expect(page.locator('.queue-dates [aria-pressed="true"]')).toHaveCSS("outline-style", "solid");
+    await expect(page.locator('.release-open[aria-pressed="true"]')).toHaveCSS("outline-style", "solid");
+    await snap(page, "release-contrast");
+  });
   await expect(page.getByRole("heading", { name: "Publishing Queue", exact: true })).toBeVisible();
   await button(detail(page), "Close Project").click();
   await expect(

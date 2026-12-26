@@ -490,3 +490,27 @@
     gap: 2px;
   }
 }
+
+/* Keep selection visible when the OS replaces fills and removes shadows.
+   Inset the mark to avoid clipping in scrolling lists. A double ring
+   distinguishes keyboard focus on an already selected control. */
+@media (forced-colors: active) {
+  :root button:is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"], .active-filter),
+  :root .entry.release-entry.highlighted {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+  :root
+    button:is(
+      [aria-current="page"],
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      .active-filter
+    ):focus-visible {
+    outline: 4px double Highlight;
+  }
+  /* These controls put content against the edge of the button. */
+  :root :is(.tabs button, .home-row, .target-row, .scheduled-release, .release-open) {
+    outline-offset: 1px;
+  }
+}
