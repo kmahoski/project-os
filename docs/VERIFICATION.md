@@ -54,6 +54,10 @@ bash scripts/check-disk.sh && PROJECT_OS_E2E_PRODUCTION=1 PROJECT_OS_BROWSER=web
 unset PLAYWRIGHT_BROWSERS_PATH
 ```
 
+The full pass builds the Testing configuration before starting the browser. Use `bash scripts/mac.sh build-for-testing -quiet` ahead of a standalone smoke test to prepare a cold checkout. The live exchange keeps its own time limit.
+
+The browser runner suppresses automatic failure snapshots and discards per-test output. A snapshot taken during sign-in can contain a disposable password. Use the test name and assertion location to reproduce a failure. Keep any extra diagnostics local and remove them before sharing.
+
 Run the primary suite with `PROJECT_OS_REVIEW=1` for images. Omit that setting for the extra engines to retain the same Chrome review set.
 
 ## Two-Client Smoke Test

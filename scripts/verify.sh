@@ -32,6 +32,9 @@ else
 fi
 codesign --verify --deep --strict "$debug_app"
 pnpm mac:release:check
+# Compile the isolated host before the browser and its local accounts are
+# waiting on the exchange. The smoke test still selects and runs its XCTest.
+run_checked bash scripts/mac.sh build-for-testing -quiet
 run_checked pnpm build
 PROJECT_OS_E2E_PRODUCTION=1 pnpm test:e2e
 # Keep the complete native suite as the latest result bundle.

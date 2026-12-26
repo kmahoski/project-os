@@ -1,5 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
+// A failure while signing in can otherwise write the password field to
+// error-context.md. Suppress the automatic page snapshot in the pinned
+// runner and discard failure artifacts even if a matcher adds context.
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+
 const engine = process.env.PROJECT_OS_BROWSER ?? "chromium";
 if (engine !== "chromium" && engine !== "webkit" && engine !== "firefox") {
   throw new Error("Set PROJECT_OS_BROWSER to chromium, webkit or firefox.");
@@ -12,6 +17,7 @@ export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.spec.ts",
   outputDir: "../../build/playwright",
+  preserveOutput: "never",
   workers: 1,
   retries: 0,
   reporter: "list",

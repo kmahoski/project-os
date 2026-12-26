@@ -6,7 +6,7 @@ run="${1:-build}"
 configuration=Debug
 if [[ "$run" == release-check ]]; then
   configuration=Release
-elif [[ "$run" == test ]]; then
+elif [[ "$run" == test || "$run" == build-for-testing ]]; then
   # Give XCTest its own app bundle, defaults and sandbox even while the
   # standalone client is running. Both use the same local Supabase endpoint.
   configuration=Testing
@@ -15,7 +15,7 @@ args=(-project apps/macos/ProjectOS.xcodeproj -scheme ProjectOS -configuration "
       -derivedDataPath "$PWD/build/DerivedData" -destination "platform=macOS,arch=$(uname -m)" -jobs 4
       -disablePackageRepositoryCache -onlyUsePackageVersionsFromResolvedFile COMPILER_INDEX_STORE_ENABLE=NO)
 case "$run" in
-  build) ;;
+  build|build-for-testing) ;;
   release-check)
     run=build
     args+=(CODE_SIGNING_ALLOWED=NO)
@@ -27,6 +27,7 @@ case "$run" in
     fi
     args+=(-resultBundlePath "$bundle")
     ;;
-  *) echo "Expected build, release-check or test" >&2; exit 2 ;;
+  *) echo "Expected build, release-check, build-for-testing or test" >&2; exit 2 ;;
 esac
-xcodebuild "${args[@]}" "$run" "${@:2}"
+# Let the caller's timeout reach Xcode itself, including the browser interop test.
+exec xcodebuild "${args[@]}" "$run" "${@:2}"
