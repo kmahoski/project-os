@@ -5,8 +5,13 @@ import { button, capture, detail, edit, field, modal, navigate, signIn, tab } fr
 test("accessible workspace, editors, menus and a compact dark layout", async ({ page }) => {
   await page.goto("/");
   await expect(field(page, "Email")).toBeVisible();
+  await expect(page.locator("head > title")).toHaveCount(1);
+  const product = await page.title();
+  expect(product).toMatch(/Project OS/);
   await check(page, "Sign in");
   const external = await signIn(page, "access");
+  await expect(page).toHaveTitle("Home · " + product);
+  await expect(page.getByRole("region", { name: "Home", exact: true })).toBeVisible();
   await check(page, "Home");
   await page.keyboard.press("Control+k");
   await expect(field(page, "Search Commands")).toBeFocused();
@@ -15,6 +20,8 @@ test("accessible workspace, editors, menus and a compact dark layout", async ({ 
   await expect(modal(page)).toHaveCount(0);
   await capture(page, "Accessible Workspace");
   await expect(detail(page)).toContainText("Next Action");
+  await expect(page).toHaveTitle("Project Details · " + product);
+  await expect(page.getByRole("region", { name: "Project Details", exact: true })).toBeFocused();
   await check(page, "Resume");
   await edit(page);
   await check(page, "Overview form");
@@ -33,13 +40,20 @@ test("accessible workspace, editors, menus and a compact dark layout", async ({ 
   await navigate(page, "Settings");
   await button(page, "Dark").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page).toHaveTitle("Settings · " + product);
   await check(page, "Dark settings");
+  await page.reload();
+  await expect(page.locator("head > title")).toHaveCount(1);
+  await expect(page).toHaveTitle("Settings · " + product);
+  await expect(button(page, "Dark")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 780 });
   await navigate(page, "Projects");
   await expect(page.locator(".project-row")).toHaveCount(1);
   await check(page, "Phone list");
   await page.locator(".project-row").click();
   await expect(detail(page)).toBeVisible();
+  await expect(page).toHaveTitle("Project Details · " + product);
+  await expect(page.locator("head > title")).toHaveCount(1);
   await check(page, "Phone resume");
   await button(detail(page), "Copy Handoff").click();
   await check(page, "Handoff");

@@ -198,18 +198,24 @@ struct HandoffSheet: View {
     @State private var scope = HandoffScope()
     @State private var next: HandoffScope?
     @State private var custom: String?
-    @State private var bodyText: String?
+    @State private var previewRevision = 0
+    private struct PromptLoad: Equatable {
+        let id: UUID?
+        let retry: Int
+    }
+
+    @State private var loaded: PromptVersion?
     @State private var failure = false
     @State private var copyFailed = false
     @State private var discard = false
     @State private var retry = 0
 
     private var ready: Bool {
-        !scope.prompt || bodyText != nil
+        !scope.prompt || scope.matches(loaded, in: detail)
     }
 
     private var preview: Binding<String> {
-        Binding(get: { custom ?? Handoff.text(detail, scope: scope, prompt: bodyText) }, set: { custom = $0 })
+        Binding(get: { custom ?? Handoff.text(detail, scope: scope, prompt: loaded) }, set: { custom = $0 })
     }
 
     var body: some View {
@@ -235,6 +241,23 @@ struct HandoffSheet: View {
                     Text("All \(detail.notes.count) notes").tag(HandoffScope.Selection.all)
                 }
             }
+            if detail.prompts.count > 1 {
+                VStack(alignment: .leading, spacing: 5) {
+                    Picker("Prompt Version", selection: binding(\.promptID)) {
+                        ForEach(Array(detail.prompts.enumerated()), id: \.element.id) { index, item in
+                            let version = "Version \(item.version)" + (index == 0 ? " (current)" : "")
+                            let date = Day.event(item.created_at)?.formatted(date: .abbreviated, time: .omitted)
+                            let label = [version, date, item.tool, item.summary].compactMap { $0 }
+                                .joined(separator: " · ")
+                            Text(verbatim: label).lineLimit(1).tag(index == 0 ? nil as UUID? : item.id)
+                        }
+                    }
+                    if !scope.prompt {
+                        Text("Check Prompt Text to include this version.").foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+                }
+            }
             if !ready {
                 if failure {
                     Banner(text: "Couldn’t load this prompt.", icon: "exclamationmark.triangle") {
@@ -244,7 +267,8 @@ struct HandoffSheet: View {
                     ProgressView("Opening Prompt…")
                 }
             }
-            PlainEditor(text: preview, label: "Markdown Preview").disabled(!ready)
+            PlainEditor(text: preview, label: "Markdown Preview")
+                .id(previewRevision).disabled(!ready)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator, lineWidth: 1))
             if copyFailed {
@@ -274,19 +298,25 @@ struct HandoffSheet: View {
         .interactiveDismissDisabled(custom != nil)
         .onChange(of: custom != nil) { _, value in model.handoffChanged = value }
         .onDisappear { model.handoffChanged = false }
-        .task(id: scope.prompt ? retry : -1) {
-            bodyText = nil
+        .task(id: PromptLoad(id: scope.selectedPrompt(in: detail)?.id, retry: retry)) {
+            loaded = nil
             failure = false
-            if scope.prompt, let api = model.api, let info = detail.prompts.first {
-                do {
-                    let prompt = try await api.prompt(info.id)
-                    if !Task.isCancelled {
-                        bodyText = prompt.body
-                    }
-                } catch {
-                    if !Task.isCancelled {
-                        failure = true
-                    }
+            guard scope.prompt else { return }
+            guard let api = model.api, let info = scope.selectedPrompt(in: detail) else {
+                failure = true
+                return
+            }
+            do {
+                let prompt = try await api.prompt(info.id)
+                guard !Task.isCancelled, scope.selectedPrompt(in: detail)?.id == info.id else { return }
+                if scope.matches(prompt, in: detail) {
+                    loaded = prompt
+                } else {
+                    failure = true
+                }
+            } catch {
+                if !Task.isCancelled {
+                    failure = true
                 }
             }
         }
@@ -294,6 +324,9 @@ struct HandoffSheet: View {
             Button("Discard Edits", role: .destructive) {
                 custom = nil
                 if let next {
+                    // Start a fresh undo history even if the user edited the old
+                    // preview to exactly match the newly generated Markdown.
+                    previewRevision += 1
                     copyFailed = false
                     scope = next
                 } else {
@@ -309,6 +342,14 @@ struct HandoffSheet: View {
             updated[keyPath: path] = checked
             if !updated.notes {
                 updated.selection = .latest
+            }
+            if scope.prompt && !updated.prompt {
+                updated.promptID = nil
+            }
+            if !updated.prompt, updated.promptID != scope.promptID {
+                // Picking a version while inclusion is off is metadata only.
+                scope.promptID = updated.promptID
+                return
             }
             if custom != nil {
                 next = updated

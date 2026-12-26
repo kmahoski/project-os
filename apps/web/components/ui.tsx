@@ -32,18 +32,26 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { eventLabel, safeURL, today, unique } from "@/lib/domain";
+import { dateLabel, eventLabel, safeURL, today, targetTiming, unique } from "@/lib/domain";
+import type { Project } from "@/lib/database";
 
 // One minute clock for every mounted activity label, including a long project list.
 const subscribers = new Set<() => void>();
 let clock: ReturnType<typeof setInterval> | undefined;
+const tick = () => subscribers.forEach((listener) => listener());
 function subscribe(listener: () => void) {
+  if (!subscribers.size) {
+    clock = setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+  }
   subscribers.add(listener);
-  clock ??= setInterval(() => subscribers.forEach((tick) => tick()), 60_000);
   return () => {
     subscribers.delete(listener);
     if (!subscribers.size) {
       clearInterval(clock);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
       clock = undefined;
     }
   };
@@ -52,6 +60,34 @@ const minute = () => Math.floor(Date.now() / 60_000);
 export function useLocalDay() {
   return useSyncExternalStore(subscribe, today, () => "");
 }
+export function TargetDate({
+  project,
+  format = "row",
+}: {
+  project: Project;
+  format?: "row" | "home" | "detail";
+}) {
+  const day = useLocalDay();
+  const date = project.target_date;
+  if (!date) return null;
+  const timing = targetTiming(project, day);
+  const absolute = dateLabel(date);
+  const short = dateLabel(date, date.slice(0, 4) !== day.slice(0, 4));
+  const status = timing ?? (format === "home" ? "" : "Target");
+  return (
+    <time className="target-date" dateTime={date} data-timing={timing} title={"Target · " + absolute}>
+      {status && <span>{status}</span>}
+      {format === "detail" ? (
+        " · " + absolute
+      ) : timing === "Today" ? (
+        <span className="sr-only"> · {absolute}</span>
+      ) : (
+        (status ? " · " : "") + short
+      )}
+    </time>
+  );
+}
+
 export function Activity({ timestamp }: { timestamp: string }) {
   useSyncExternalStore(subscribe, minute, () => 0);
   return (

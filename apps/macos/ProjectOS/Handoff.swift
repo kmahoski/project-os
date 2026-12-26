@@ -6,6 +6,18 @@ struct HandoffScope: Equatable, Sendable {
     var links = false
     enum Selection: Hashable, Sendable { case latest, single(UUID), all }
     var selection = Selection.latest
+    var promptID: UUID?
+
+    func selectedPrompt(in detail: Detail) -> PromptInfo? {
+        guard prompt else { return nil }
+        guard let promptID else { return detail.prompts.first }
+        return detail.prompts.first { $0.id == promptID }
+    }
+
+    func matches(_ response: PromptVersion?, in detail: Detail) -> Bool {
+        guard let selected = selectedPrompt(in: detail), let response else { return false }
+        return selected.matches(response, in: detail)
+    }
 
     func includedNotes(_ history: [Note]) -> [Note] {
         guard notes else { return [] }
@@ -29,7 +41,7 @@ enum Handoff {
         }
     }
 
-    static func text(_ detail: Detail, scope: HandoffScope = .init(), prompt: String? = nil) -> String {
+    static func text(_ detail: Detail, scope: HandoffScope = .init(), prompt: PromptVersion? = nil) -> String {
         let p = detail.project
         var sections: [String?] = ["# " + p.name, p.description, "Status · " + p.status.rawValue,
                                    p.stack.isEmpty ? nil : "Stack · " + p.stack.joined(separator: ", "),
@@ -40,8 +52,9 @@ enum Handoff {
                 .map { [$0.note_date, $0.title, $0.body].compactMap { $0 }.joined(separator: "\n") }
             sections.append("## Notes\n" + notes.joined(separator: "\n\n"))
         }
-        if scope.prompt, let prompt {
-            sections.append("## Master Prompt\n" + prompt)
+        if let prompt, scope.matches(prompt, in: detail) {
+            let version = detail.prompts.count > 1 ? " · Version \(prompt.version)" : ""
+            sections.append("## Master Prompt" + version + "\n" + prompt.body)
         }
         if scope.links {
             var links = detail.links.map { ($0.label, $0.url) }

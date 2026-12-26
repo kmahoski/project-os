@@ -1,9 +1,11 @@
+import { PageTitle } from "@/components/page-title";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 export default function NotFound() {
   return (
     <main className="center">
+      <PageTitle missing />
       <section className="auth">
         <div className="brand">
           <span className="mark" aria-hidden /> Project OS

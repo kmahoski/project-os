@@ -21,6 +21,8 @@ The install may warn that ESLint 9 is deprecated. The pinned Next.js configurati
 
 Before signing in or testing, check the API, PostgreSQL and shadow ports in `supabase/config.toml`. On macOS, `lsof -nP -iTCP -sTCP:LISTEN` shows which processes own listening ports. A loopback address can point through an SSH tunnel. If another service owns a port, leave it running and wait for the port to become available or choose three unused ports locally. After a port change, run `pnpm db:start` for this checkout, restart the web server and rebuild the Mac app. Keep machine-specific ports out of commits.
 
+On macOS the local scripts also use `lsof` to check the three ports before startup and when reading local credentials. They stop on a listener from a different process, a missing API or database when a running stack is required, or a mismatch between the CLI and configured ports. The check expects the pinned native runtime. It does not inspect remote endpoints or change other processes. After resolving a conflict, restart the stack in the intended checkout and rebuild both clients.
+
 ```sh
 bash scripts/check-disk.sh && pnpm install --frozen-lockfile
 pnpm exec supabase config validate
@@ -56,7 +58,7 @@ open build/DerivedData/Build/Products/Debug/ProjectOS.app
 
 Alternatively, open `apps/macos/ProjectOS.xcodeproj` in Xcode. Choose the shared **ProjectOS** scheme and **My Mac** destination. Run with **⌘R** and test with **⌘U**. The scheme uses Debug for Run, Testing for Test and Release for Archive. Both local configurations read `Config/Debug.xcconfig`. Testing uses `io.github.kmahoski.ProjectOS.testhost`, its own sandbox and separate Keychain namespaces. The command-line tests also inject disposable local test credentials and use fixed artifact paths. Run `pnpm mac:generate` after changing `project.yml` or adding files. Retain the shared scheme and `project.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
 
-The native app talks to the local API without a web server. Use **⌘K** to locate projects and saved views, **⌘N** to capture and **⌘F** to focus the Projects search field. Use **Window → Workspace Size** to choose Compact or Standard. Use **⌘,** to change appearance and account settings. Debug is ad hoc signed and uses its own bundle identifier. macOS may ask for Keychain access after rebuilding a different binary. Sign out before replacing an ad hoc build or use stable Apple Development signing in Xcode. Leave Keychain protections enabled. If a prompt appears, verify that it belongs to your own build. No macOS login password belongs in Project OS.
+The native app talks to the local API without a web server. Use **⌘K** to locate projects and saved views, **⌘N** to capture and **⌘F** to search the current note or prompt history when available, or focus Projects search. Use **Window → Workspace Size** to choose Compact or Standard. Use **⌘,** to change appearance and account settings. Debug is ad hoc signed and uses its own bundle identifier. macOS may ask for Keychain access after rebuilding a different binary. Sign out before replacing an ad hoc build or use stable Apple Development signing in Xcode. Leave Keychain protections enabled. If a prompt appears, verify that it belongs to your own build. No macOS login password belongs in Project OS.
 
 ## Stop or Recover
 

@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole } from "lucide-react";
+import { PageTitle } from "./page-title";
 import { IconButton } from "./ui";
 import { browser } from "@/lib/client";
 
@@ -36,6 +37,7 @@ export function Login() {
   }
   return (
     <main className="center">
+      <PageTitle />
       <form className="auth" method="post" onSubmit={submit}>
         <div className="brand">
           <span className="mark" aria-hidden />

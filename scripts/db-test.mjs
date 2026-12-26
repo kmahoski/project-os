@@ -47,8 +47,16 @@ try {
     { expect: [400, 403, 422] },
   );
   await request(config, "/auth/v1/signup", { data: {} }, null, { expect: [400, 403, 422] });
-  const make = write("projects", { name: "  Fixture  ", project_date: "2028-02-29" });
+  const make = write("projects", {
+    name: "  Fixture  ",
+    project_date: "2028-02-29",
+    target_date: "2028-03-01",
+  });
   const project = await a.call("write_record", make);
+  const target = { p_filters: { target: ["Next 7 days"], _today: "2028-02-29" }, p_sort: "target" };
+  assert.equal((await a.call("search_projects", target)).total, 1);
+  assert.equal((await b.call("search_projects", target)).total, 0);
+  await a.call("search_projects", { p_filters: { target: ["Today"] } }, [400]);
   const receipt = { p_request_id: make.p_request_id, p_id: project };
   assert.equal(await a.call("write_confirmed", receipt), true);
   assert.equal(await a.call("write_confirmed", { ...receipt, p_id: randomUUID() }), false);

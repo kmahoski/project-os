@@ -3,6 +3,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import { useQuery } from "@tanstack/react-query";
 import { configuration } from "./config";
 import type { Database, Json, PromptVersion } from "./database";
+import { samePrompt, searchParameters } from "./domain";
 import type { Detail, Filters, Page, QueueItem, WorkspaceOptions, Write } from "./domain";
 
 export function browser() {
@@ -51,9 +52,10 @@ export const api = {
     offset = 0,
     limit = 40,
     signal?: AbortSignal,
+    day?: string,
   ) {
     const request = browser().rpc("search_projects", {
-      p_filters: filters,
+      p_filters: searchParameters(filters, day),
       p_sort: sort,
       p_desc: desc,
       p_offset: offset,
@@ -64,10 +66,12 @@ export const api = {
   async detail(id: string) {
     return result<Detail | null>(await browser().rpc("project_detail", { p_id: id }));
   },
-  async prompt(id: string, signal: AbortSignal) {
-    return result<PromptVersion>(
-      await browser().from("prompt_versions").select("*").eq("id", id).abortSignal(signal).single(),
+  async prompt(info: Detail["prompts"][number], signal: AbortSignal) {
+    const value = result<PromptVersion>(
+      await browser().from("prompt_versions").select("*").eq("id", info.id).abortSignal(signal).single(),
     );
+    if (!samePrompt(info, value)) throw new Error("The requested prompt version is unavailable.");
+    return value;
   },
   async options() {
     return result<WorkspaceOptions>(await browser().rpc("workspace_options", {}));
@@ -88,11 +92,11 @@ export const api = {
 
 // Prompt versions are immutable. A workspace refresh must never fetch a
 // new body or replace a reviewed preview. Drop the query when it is hidden.
-export function usePrompt(id?: string) {
+export function usePrompt(info?: Detail["prompts"][number]) {
   return useQuery({
-    queryKey: ["prompt", id],
-    queryFn: ({ signal }) => api.prompt(id!, signal),
-    enabled: !!id,
+    queryKey: ["prompt", info?.id, info?.version, info?.project_id, info?.owner_id],
+    queryFn: ({ signal }) => api.prompt(info!, signal),
+    enabled: !!info,
     gcTime: 0,
     staleTime: "static",
   });

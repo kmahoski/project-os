@@ -14,6 +14,30 @@ enum Fixture {
 }
 
 @MainActor final class DomainTests: XCTestCase {
+    func testRelativeTargetsNarrowAndStayRelative() throws {
+        var choices = FilterSet(["target": .list(["Open targets"])])
+        XCTAssertEqual(choices.forSearch(), choices)
+        choices.toggle("target", "Today")
+        XCTAssertEqual(choices["target"], ["Today"])
+        XCTAssertEqual(choices.forSearch(on: "2024-02-29").fields["_today"], .text("2024-02-29"))
+        XCTAssertEqual(choices.forSearch(on: "2024-03-01").fields["_today"], .text("2024-03-01"))
+        XCTAssertNil(choices.fields["_today"])
+        choices.toggle("target", "Overdue")
+        choices.toggle("target", "Next 7 days")
+        XCTAssertEqual(choices["target"], ["Overdue", "Next 7 days"])
+        choices.toggle("target", "Open targets")
+        XCTAssertEqual(choices["target"], ["Open targets"])
+        choices.toggle("target", "No target")
+        choices.toggle("target", "Overdue")
+        XCTAssertEqual(choices["target"], ["No target", "Overdue"])
+        let model = Workspace(api: nil)
+        model.openTargets()
+        XCTAssertEqual(model.order, .target)
+        XCTAssertFalse(model.descending)
+        XCTAssertEqual(model.filters["target"], ["Open targets"])
+        XCTAssertEqual(model.destination, .projects)
+    }
+
     func testHomeDeduplicationAndReleaseNavigation() throws {
         let detail: Detail = try Fixture.read("detail")
         let data = try JSONEncoder().encode(detail.project)
@@ -162,25 +186,98 @@ enum Fixture {
         options.active = 7
         let error = URLError(.timedOut)
         model.updateSummary(options: .success(options), releases: .failure(error),
-                            recent: .success(page), favorites: .failure(error))
+                            recent: .success(page), favorites: .failure(error), targets: .success(page))
         XCTAssertEqual(model.options.active, 7)
         XCTAssertEqual(model.unavailable, [.releases, .favorites])
         XCTAssertTrue(model.refreshFailure?.contains("releases, favorites") == true)
         model.updateSummary(options: .failure(error), releases: .success([]),
-                            recent: .success(page), favorites: .success(page))
+                            recent: .success(page), favorites: .success(page), targets: .success(page))
         XCTAssertEqual(model.options.active, 7)
         XCTAssertEqual(model.unavailable, [.options])
         model.updateSummary(options: .success(WorkspaceOptions()), releases: .success([]),
-                            recent: .success(page), favorites: .success(page))
+                            recent: .success(page), favorites: .success(page), targets: .success(page))
         XCTAssertNil(model.refreshFailure)
         XCTAssertTrue(model.unavailable.isEmpty)
         XCTAssertEqual(model.options.active, 0)
+    }
+
+    func testReplacingSavedFiltersKeepsTheIdentityAndChecksForPeerEdits() throws {
+        let detail: Detail = try Fixture.read("detail")
+        let initial = FilterSet(["target": .list(["Today", "Overdue"])])
+        let view = SavedFilter(id: UUID(), owner_id: detail.project.owner_id, name: "Follow up",
+                               filters: initial, revision: 3, created_at: detail.project.created_at,
+                               updated_at: detail.project.updated_at)
+        let model = Workspace(api: nil)
+        model.options.saved_filters = [view]
+        XCTAssertFalse(model.canUpdateFilters(view))
+        model.openView(view)
+        model.filters["target"] = ["Overdue", "Today"]
+        XCTAssertEqual(model.savedViewID, model.savedView?.id)
+        XCTAssertFalse(model.canUpdateFilters(view))
+        model.filters.query = "Local lookup"
+        XCTAssertTrue(model.canUpdateFilters(view))
+        XCTAssertNil(model.savedView)
+        model.updateFilters(view)
+        var draft = try XCTUnwrap(model.editing)
+        XCTAssertEqual(draft.id, view.id)
+        XCTAssertEqual(draft.message().expected, view.revision)
+        XCTAssertEqual(draft.message().values, ["filters": .object(model.filters.fields)])
+        XCTAssertTrue(model.filters.summary.contains("Search · “Local lookup”"))
+        XCTAssertTrue(model.filters.summary.contains("Target Date · Overdue, Today"))
+        let peer = ["name": Value.text(view.name), "filters": .object(["kind": .list(["Book"])])]
+        let change = try XCTUnwrap(draft.reviewFields(peer, confirmed: false).first)
+        XCTAssertEqual(change.id, "filters")
+        XCTAssertTrue(change.overlap)
+        draft.rebase(on: peer, revision: 4, keepChanges: true, choices: [
+            "filters": MergeChoice(revision: 4, local: change.local)
+        ])
+        XCTAssertEqual(draft.values, peer)
+        XCTAssertFalse(draft.unsaved)
+        model.keep(draft)
+        XCTAssertFalse(model.canUpdateFilters(view))
     }
 
     func testInactiveFilterFieldsDoNotChangeASavedView() throws {
         let value = Data(#"{"query":"","deep":false,"archived":false,"favorite":true,"tags":[]}"#.utf8)
         let filter = try JSONDecoder().decode(FilterSet.self, from: value)
         XCTAssertEqual(filter.fields, ["favorite": .bool(true)])
+    }
+
+    func testHistorySearchScopesToProjectAndUsesMetadataOnly() throws {
+        struct Example: Decodable {
+            let query: String
+            let note, prompt: Bool
+        }
+        let examples: [Example] = try Fixture.read("history")
+        let detail: Detail = try Fixture.read("detail")
+        let note = try XCTUnwrap(detail.notes.first)
+        let prompt = try XCTUnwrap(detail.prompts.first)
+        for example in examples {
+            XCTAssertEqual(HistorySearch(example.query).matches(note), example.note)
+            XCTAssertEqual(
+                HistorySearch(example.query, prompts: true).matches(prompt, current: true),
+                example.prompt
+            )
+        }
+        let older = PromptInfo(id: UUID(), version: 11, summary: "Café", tool: nil, created_at: prompt.created_at)
+        XCTAssertTrue(HistorySearch("CAFE\u{301} v11", prompts: true).matches(older, current: false))
+        XCTAssertFalse(HistorySearch("current", prompts: true).matches(older, current: false))
+        XCTAssertFalse(HistorySearch("v1", prompts: true).matches(older, current: false))
+        let model = Workspace(api: nil)
+        model.select(detail.id)
+        model.detail = detail
+        model.tab = .notes
+        model.historyQuery = "outline"
+        model.search()
+        XCTAssertEqual(model.focusHistory, 1)
+        XCTAssertEqual(model.selected, detail.id)
+        XCTAssertEqual(model.searchLabel, "Find Notes")
+        model.tab = .prompts
+        XCTAssertEqual(model.historyQuery, "")
+        XCTAssertEqual(model.searchLabel, "Find Prompt Versions")
+        model.historyQuery = "v1"
+        model.select(nil)
+        XCTAssertEqual(model.historyQuery, "")
     }
 
     func testContractsAndDateSemantics() throws {
@@ -413,7 +510,7 @@ enum Fixture {
         XCTAssertEqual(Set(columns.map(\.keyPath)).count, 6)
         for key in ProjectOrder.allCases {
             guard var column = key.column else {
-                XCTAssertTrue(key == .priority || key == .date)
+                XCTAssertTrue([.priority, .date, .target].contains(key))
                 continue
             }
             for direction in [SortOrder.forward, .reverse] {
@@ -433,18 +530,18 @@ enum Fixture {
     func testPreviewDefaultsAndScope() throws {
         let detail: Detail = try Fixture.read("detail")
         let prompt: PromptVersion = try Fixture.read("prompt")
-        let preview = Handoff.text(detail, prompt: prompt.body)
+        let preview = Handoff.text(detail, prompt: prompt)
         XCTAssertFalse(preview.contains("Прва"))
         XCTAssertFalse(preview.contains("example.org"))
         XCTAssertFalse(preview.contains("Private finding"))
         XCTAssertTrue(preview.contains("Write the baseline."))
-        let notes = Handoff.text(detail, scope: .init(notes: true), prompt: prompt.body)
+        let notes = Handoff.text(detail, scope: .init(notes: true), prompt: prompt)
         XCTAssertTrue(notes.contains("Private finding"))
         XCTAssertFalse(notes.contains("Прва"))
         let expanded = Handoff.text(
             detail,
             scope: .init(notes: true, prompt: true, links: true),
-            prompt: prompt.body
+            prompt: prompt
         )
         XCTAssertTrue(expanded.contains("Прва") && expanded.contains("https://example.org/chat"))
         for links in [true, false] {
@@ -455,6 +552,40 @@ enum Fixture {
                 XCTAssertFalse(Handoff.redact(value, links: links).contains("hidden"))
             }
         }
+    }
+
+    func testHandoffRejectsLateOrUnselectedPromptVersions() throws {
+        let original: Detail = try Fixture.read("detail")
+        let first: PromptVersion = try Fixture.read("prompt")
+        let newer = PromptInfo(id: UUID(), version: 2, summary: nil, tool: nil, created_at: first.created_at)
+        let detail = Detail(project: original.project, notes: [], prompts: [newer] + original.prompts,
+                            links: [], repositories: [], releases: [])
+        var scope = HandoffScope()
+        XCTAssertNil(scope.selectedPrompt(in: detail))
+        scope.prompt = true
+        XCTAssertEqual(scope.selectedPrompt(in: detail)?.id, newer.id)
+        XCTAssertFalse(Handoff.text(detail, scope: scope, prompt: first).contains("Прва"))
+        scope.promptID = first.id
+        XCTAssertTrue(scope.matches(first, in: detail))
+        XCTAssertTrue(Handoff.text(detail, scope: scope, prompt: first)
+            .contains("Master Prompt · Version 1\n  Прва"))
+        let other = PromptVersion(
+            id: first.id,
+            owner_id: first.owner_id,
+            project_id: UUID(),
+            version: first.version,
+            body: first.body,
+            summary: nil,
+            tool: nil,
+            created_at: first.created_at
+        )
+        XCTAssertFalse(scope.matches(other, in: detail))
+        scope.promptID = UUID()
+        XCTAssertNil(scope.selectedPrompt(in: detail))
+        XCTAssertFalse(scope.matches(first, in: detail))
+        scope.promptID = first.id
+        scope.prompt = false
+        XCTAssertFalse(Handoff.text(detail, scope: scope, prompt: first).contains("Прва"))
     }
 
     func testHandoffOnlyIncludesChosenNote() throws {

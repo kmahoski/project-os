@@ -158,7 +158,7 @@ struct ProjectDetail: View {
         .buttonStyle(.borderedProminent).accessibilityIdentifier("CopyHandoff")
         if let latest = detail.prompts.first {
             Button("Copy Prompt", systemImage: "doc.on.doc") {
-                Task { await model.loadPrompt(latest, copyOnly: true) }
+                model.loadPrompt(latest, copyOnly: true)
             }.disabled(model.pendingPrompt?.info.id == latest.id)
         } else {
             Button("Add Prompt…", systemImage: "plus") { model.edit(Draft(.prompts, in: detail)) }
@@ -175,8 +175,8 @@ struct ProjectDetail: View {
             Text(p.next_action ?? "Add the next step so it’s here when you return.")
                 .font(.system(size: 14, weight: .medium)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            if let day = p.target_date {
-                Text("Target · " + Day.label(day)).font(.callout).foregroundStyle(.secondary)
+            if p.target_date != nil {
+                ProjectTarget(project: p, format: .detail).font(.callout)
             }
         }
         .padding(14).background(.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
@@ -302,8 +302,10 @@ struct ProjectDetail: View {
             fact("IDEs or Editors", p.ides.joined(separator: ", "))
             fact("Technology Stack", p.stack.joined(separator: ", "))
             fact("Target Platforms", p.platforms.joined(separator: ", "))
-            fact("Repository Structure", p.structure.rawValue)
-            if p.stack.isEmpty && p.ai_tools.isEmpty && p.ides.isEmpty && p.models.isEmpty {
+            if p.structure != .none {
+                fact("Repository Structure", p.structure.rawValue)
+            }
+            if p.structure == .none && [p.stack, p.ai_tools, p.ides, p.models, p.platforms].allSatisfy(\.isEmpty) {
                 Text("Add tools and technologies when they’re useful.").foregroundStyle(.secondary)
             }
         }
@@ -313,10 +315,16 @@ struct ProjectDetail: View {
         sectionHeader("Note History", action: "Add Note…") { model.edit(Draft(.notes, in: detail)) }
         if detail.notes.isEmpty {
             Text("No notes yet.").foregroundStyle(.secondary)
-        }
-        ForEach(detail.notes) { note in
-            noteRow(note)
-            Divider()
+        } else {
+            let search = HistorySearch(model.historyQuery)
+            let matches = detail.notes.filter(search.matches)
+            HistoryField(prompts: false, count: matches.count, total: detail.notes.count)
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(matches) { note in
+                    noteRow(note)
+                    Divider()
+                }
+            }
         }
     }
 
@@ -343,10 +351,16 @@ struct ProjectDetail: View {
         sectionHeader("Prompt History", action: "New Version…") { model.edit(Draft(.prompts, in: detail)) }
         if detail.prompts.isEmpty {
             Text("Save your first prompt to begin a version history.").foregroundStyle(.secondary)
-        }
-        ForEach(detail.prompts) { info in
-            promptRow(info)
-            Divider()
+        } else {
+            let search = HistorySearch(model.historyQuery, prompts: true)
+            let matches = detail.prompts.filter { search.matches($0, current: $0.id == detail.prompts.first?.id) }
+            HistoryField(prompts: true, count: matches.count, total: detail.prompts.count)
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(matches) { info in
+                    promptRow(info)
+                    Divider()
+                }
+            }
         }
     }
 
@@ -361,11 +375,11 @@ struct ProjectDetail: View {
                 if model.pendingPrompt?.info.id == info.id {
                     ProgressView().controlSize(.small).accessibilityLabel("Loading Prompt")
                 }
-                Button("View Text") { Task { await model.loadPrompt(info, copyOnly: false) } }
+                Button("View Text") { model.loadPrompt(info, copyOnly: false) }
                     .disabled(model.pendingPrompt?.info.id == info.id)
                     .accessibilityLabel("View Prompt Version \(info.version)")
                 Button("Copy Prompt", systemImage: "doc.on.doc") {
-                    Task { await model.loadPrompt(info, copyOnly: true) }
+                    model.loadPrompt(info, copyOnly: true)
                 }
                 .disabled(model.pendingPrompt?.info.id == info.id)
                 .labelStyle(.iconOnly).help("Copy Prompt Version \(info.version)")
@@ -514,6 +528,59 @@ struct ProjectDetail: View {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 Text(title).foregroundStyle(.secondary).frame(width: 117, alignment: .leading)
                 Text(verbatim: value).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+        }
+    }
+}
+
+private struct HistoryField: View {
+    @Environment(Workspace.self) private var model
+    @FocusState private var focused: Bool
+    let prompts: Bool
+    let count: Int
+    let total: Int
+
+    private var title: String {
+        prompts ? "Search Prompt History" : "Search Notes"
+    }
+
+    private var countLabel: String {
+        let unit = prompts ? (total == 1 ? "version" : "versions") : (total == 1 ? "note" : "notes")
+        return "\(count) of \(total) \(unit)"
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(prompts ? "Find a version" : "Find a note", text: $model.historyQuery)
+                    .textFieldStyle(.roundedBorder).focused($focused).accessibilityLabel(title)
+                    .autocorrectionDisabled()
+                    .onChange(of: model.focusHistory) { focused = true }
+                    .onExitCommand {
+                        if model.historyQuery.isEmpty {
+                            focused = false
+                        } else {
+                            model.historyQuery = ""
+                        }
+                    }
+                if !model.historyQuery.isEmpty {
+                    Button("Clear History Search", systemImage: "xmark.circle.fill") {
+                        model.historyQuery = ""
+                        focused = true
+                    }.buttonStyle(.plain).labelStyle(.iconOnly).help("Clear History Search")
+                }
+            }
+            HStack(alignment: .top) {
+                Text(prompts ? "Version, tool, date or summary" : "Title, text or date")
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                Text(countLabel).monospacedDigit().fixedSize()
+            }.font(.callout).foregroundStyle(.secondary)
+            if count == 0 {
+                Text(prompts ? "No matching versions. Prompt text isn’t searched." : "No matching notes.")
+                    .foregroundStyle(.secondary).padding(.top, 10)
             }
         }
     }

@@ -1,4 +1,4 @@
-import { cli, privateFile, stack } from "./stack.mjs";
+import { cli, checkLocalPorts, privateFile, stack } from "./stack.mjs";
 
 const action = process.argv[2];
 if (action === "stop") {
@@ -11,6 +11,7 @@ if (action === "stop") {
 } else if (action === "start" || action === "env") {
   if (action === "start") {
     console.log("Starting the Project OS local Supabase stack…");
+    checkLocalPorts();
     cli("start", "--runtime", "native", "--preparation", "on-demand", "--eager");
   }
   const { api, key } = stack();

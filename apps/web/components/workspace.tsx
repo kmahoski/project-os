@@ -31,6 +31,7 @@ import {
   type Section,
   type Write,
   mutation,
+  sameFilters,
   emptyQueueFilters,
   pages,
   parseRoute,
@@ -44,6 +45,7 @@ import { Home } from "./home";
 import { HandoffModal, ProjectView, type DetailActions } from "./detail";
 import { Palette, Sidebar, type CommandItem, type SidebarProps } from "./navigation";
 import { Settings } from "./settings";
+import { PageTitle } from "./page-title";
 import {
   type Confirmation,
   ConfirmDialog,
@@ -128,6 +130,7 @@ export function Workspace(props: Props) {
   if (closed)
     return (
       <main className="center">
+        <PageTitle />
         {closed === "closing" ? (
           <p role="status">Closing workspace…</p>
         ) : (
@@ -183,7 +186,12 @@ function Shell({
       }
     >(),
   );
-  const [lastSelection, setLastSelection] = useState<{ section: Section; id: string; release?: string }>();
+  const [lastSelection, setLastSelection] = useState<{
+    section: Section;
+    id: string;
+    release?: string;
+    target?: boolean;
+  }>();
   const [savedId, setSavedId] = useState<string>();
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -233,7 +241,9 @@ function Shell({
         ? pane?.querySelector<HTMLElement>(
             lastSelection.release
               ? '[data-release="' + lastSelection.release + '"]'
-              : '[data-project="' + lastSelection.id + '"]',
+              : lastSelection.target
+                ? '[data-target="' + lastSelection.id + '"]'
+                : '[data-project="' + lastSelection.id + '"]',
           )
         : null;
     const target = route.release ? pane?.querySelector<HTMLElement>(".release-entry.highlighted") : null;
@@ -377,8 +387,8 @@ function Shell({
     setLastSelection(undefined);
     go({ section });
   }
-  function pick(id: string, release?: string) {
-    setLastSelection({ section, id, release });
+  function pick(id: string, release?: string, target?: boolean) {
+    setLastSelection({ section, id, release, target });
     go(
       { section: section === "settings" ? "projects" : section, project: id, release },
       { replace: !!project },
@@ -399,6 +409,15 @@ function Shell({
     setLastSelection({ section: "queue", id, release: item.id });
     go({ section: "queue", project: id, release: item.id }, { replace: !!project });
   }
+  function orderTargets() {
+    setSort("target");
+    setDesc(false);
+  }
+  function openTargets() {
+    navigate("projects");
+    setFilters({ target: ["Open targets"] });
+    orderTargets();
+  }
   function openSaved(item: SavedFilter) {
     setSavedId(item.id);
     const values = item.filters as Filters;
@@ -406,6 +425,7 @@ function Shell({
     setOffset(0);
     const section = values.archived ? "archive" : values.favorite ? "favorites" : "projects";
     setFilters(values);
+    if (values.target?.length) orderTargets();
     go({ section });
   }
   function edit(draft: Draft) {
@@ -422,6 +442,10 @@ function Shell({
   async function save(write: Write) {
     await api.write(write);
     closeEditor(false);
+    if (write.p_kind === "saved_filters" && ["projects", "favorites", "archive"].includes(section)) {
+      const saved = (write.p_values as { filters?: Filters }).filters;
+      if (saved && sameFilters(saved, visibleFilters)) setSavedId(write.p_id);
+    }
     if (write.p_kind === "projects" && write.p_expected === 0) {
       setSavedId(undefined);
       setOffset(0);
@@ -464,8 +488,7 @@ function Shell({
       return text;
     }
     try {
-      const value =
-        typeof source === "string" ? source : api.prompt(source.promptId, signal).then((p) => p.body);
+      const value = typeof source === "string" ? source : api.prompt(source, signal).then((p) => p.body);
       if (typeof value !== "string" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
         // Safari needs the write to start inside the original user gesture.
         const payload = value.then((text) => new Blob([current(text)], { type: "text/plain" }));
@@ -506,7 +529,9 @@ function Shell({
       },
     });
   }
-  const savedView = options.data?.saved_filters.find((v) => v.id === savedId);
+  const savedView = options.data?.saved_filters.find(
+    (v) => v.id === savedId && sameFilters(v.filters as Filters, visibleFilters),
+  );
   const side: SidebarProps = {
     savedId: savedView?.id,
     email,
@@ -520,6 +545,15 @@ function Shell({
     toggle: () => (drawer ? setDrawer(false) : setCollapsed(true)),
     saved: openSaved,
     rename: (item) => edit(startDraft("saved_filters", { item })),
+    updateFilters: (item) => {
+      if (
+        !["projects", "favorites", "archive"].includes(section) ||
+        drafts.some((draft) => draft.id === item.id) ||
+        sameFilters(item.filters as Filters, visibleFilters)
+      )
+        return;
+      return () => edit(startDraft("saved_filters", { item, values: { filters: visibleFilters } }));
+    },
     drafts: drafts.map((d) => ({
       id: d.id,
       title: String(
@@ -551,7 +585,7 @@ function Shell({
       actions.push({
         label: "Copy Prompt",
         icon: Copy,
-        run: () => void copy({ promptId: current.prompts[0].id }, "Prompt copied"),
+        run: () => void copy(current.prompts[0], "Prompt copied"),
       });
     actions.push(
       {
@@ -603,6 +637,7 @@ function Shell({
   const closeDetail = () => go({ section }, { replace: true });
   return (
     <div className={"shell" + (collapsed ? " collapsed" : "") + (project ? " with-detail" : "")}>
+      <PageTitle route={route} />
       <button className="skip-link" onClick={() => (project ? detailPane : library).current?.focus()}>
         Skip to {project ? "Project" : "Workspace"}
       </button>
@@ -623,7 +658,14 @@ function Shell({
           <Notice retry={() => void refresh(true)}>Some workspace data couldn’t be refreshed.</Notice>
         )}
         <div className="panes">
-          <div className="library" ref={library} tabIndex={-1} inert={!!project && isNarrow}>
+          <div
+            className="library"
+            role="region"
+            aria-label={pages[section]}
+            ref={library}
+            tabIndex={-1}
+            inert={!!project && isNarrow}
+          >
             <div className="toolbar">
               <IconButton
                 {...opensDialog}
@@ -663,7 +705,13 @@ function Shell({
               </div>
             </div>
             {section === "home" ? (
-              <Home {...selection} navigate={navigate} capture={capture} />
+              <Home
+                {...selection}
+                navigate={navigate}
+                capture={capture}
+                openTargets={openTargets}
+                selectTarget={(id) => pick(id, undefined, true)}
+              />
             ) : section === "settings" ? (
               <Settings
                 email={email}
@@ -711,7 +759,13 @@ function Shell({
             )}
           </div>
           {project && (
-            <div className="detail" ref={detailPane} tabIndex={-1}>
+            <div
+              className="detail"
+              role="region"
+              aria-label="Project Details"
+              ref={detailPane}
+              tabIndex={-1}
+            >
               {detail.isError && (
                 <Notice retry={() => void detail.refetch()}>{explain(detail.error)}</Notice>
               )}

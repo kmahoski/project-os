@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 import { configuration } from "@/lib/config";
 import type { Database } from "@/lib/database";
+import { PageTitle } from "@/components/page-title";
 import { Login } from "@/components/login";
 import { Workspace } from "@/components/workspace";
 import { parseRoute } from "@/lib/domain";
@@ -16,6 +17,7 @@ export default async function Page({ params }: { params: Promise<{ route?: strin
   if (!env)
     return (
       <main className="center">
+        <PageTitle />
         <section className="auth">
           <h1>Connect Project OS</h1>
           <p>

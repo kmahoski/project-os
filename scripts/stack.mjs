@@ -51,10 +51,70 @@ export function cli(...args) {
   return res.stdout;
 }
 
+// Check this checkout's three local ports before asking the CLI to start
+// services or hand credentials to tests. A loopback listener can be a tunnel.
+export function configuredPorts(text) {
+  let section = "";
+  const values = new Map();
+  for (const source of text.split("\n")) {
+    const line = source.split("#", 1)[0].trim();
+    if (line.startsWith("[")) section = line;
+    const match = line.match(/^(port|shadow_port)\s*=\s*([0-9]+)$/);
+    if (match) values.set(section + "." + match[1], Number(match[2]));
+  }
+  const ports = ["[api].port", "[db].port", "[db].shadow_port"].map((key) => values.get(key));
+  if (new Set(ports).size !== 3 || ports.some((port) => !port || port > 65535))
+    throw new Error(
+      "Expected distinct numeric local API, database and shadow ports in supabase/config.toml.",
+    );
+  return ports;
+}
+
+export function checkListeners(ports, output, running) {
+  let command;
+  const active = new Set();
+  for (const line of output.split("\n")) {
+    if (line.startsWith("p")) command = undefined;
+    if (line.startsWith("c")) command = line.slice(1);
+    if (!line.startsWith("n")) continue;
+    const port = Number(line.match(/:([0-9]+)$/)?.[1]);
+    if (!ports.includes(port)) continue;
+    if (command !== "supabase")
+      throw new Error(
+        "Local port " +
+          port +
+          " is in use by another service. Check supabase/config.toml and docs/SETUP.md.",
+      );
+    active.add(port);
+  }
+  if (running && !ports.slice(0, 2).every((port) => active.has(port)))
+    throw new Error(
+      "The native Supabase API and database must be running for this checkout. See docs/SETUP.md.",
+    );
+}
+
+export function checkLocalPorts(running = false) {
+  if (process.platform !== "darwin") return;
+  const ports = configuredPorts(readFileSync("supabase/config.toml", "utf8"));
+  const result = spawnSync(
+    "/usr/sbin/lsof",
+    ["-nP", "-a", "-sTCP:LISTEN", "-iTCP:" + ports.join(","), "-Fpcn"],
+    { encoding: "utf8" },
+  );
+  // lsof returns 1 when the requested ports have no listeners.
+  if (result.status !== 0 && !(result.status === 1 && !result.stdout && !result.stderr))
+    throw new Error("Could not verify local Supabase port ownership with lsof.");
+  checkListeners(ports, result.stdout, running);
+  return ports;
+}
+
 export function stack() {
+  const ports = checkLocalPorts(true);
   const info = JSON.parse(cli("status", "--env", "--output-format", "json"));
   const url = new URL(info.API_URL);
   const db = new URL(info.DB_URL);
+  if (ports && (Number(url.port) !== ports[0] || Number(db.port) !== ports[1]))
+    throw new Error("The native Supabase ports differ from this checkout’s config. See docs/SETUP.md.");
   for (const target of [url, db]) {
     if (!["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) || !target.port)
       throw new Error("Refusing non-loopback service");

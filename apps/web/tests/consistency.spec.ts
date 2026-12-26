@@ -18,6 +18,70 @@ import {
 
 const action = (page: Page) => modal(page).getByRole("textbox", { name: "Next Action", exact: true });
 
+test("a saved view can adopt current filters without silently replacing another window’s criteria", async ({
+  page,
+  context,
+}) => {
+  const external = await signIn(page, "views", "/projects");
+  const peer = await context.newPage();
+  await peer.goto("/projects");
+  for (const tab of [page, peer]) {
+    await button(tab, "Active Research").click();
+    await expect(tab.locator(".view-name")).toHaveText("Active Research");
+    await expect(tab.locator(".project-row")).toHaveCount(1);
+  }
+  await button(page, "Options for Active Research").click();
+  await expect(button(page, "Rename View")).toBeVisible();
+  await expect(button(page, "Update Filters")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await field(page, "Search Projects").fill("Retrieval");
+  await expect(page.locator(".view-name")).toHaveCount(0);
+  await button(page, "Options for Active Research").click();
+  await button(page, "Update Filters").click();
+  const form = modal(page);
+  await expect(form.locator(".view-criteria")).toHaveCount(2);
+  await expect(form.locator(".view-criteria").first()).not.toContainText("Retrieval");
+  await expect(form.locator(".view-criteria").last()).toContainText("Search · “Retrieval”");
+  await snap(page, "view-update");
+  await check(page, "Review replacement filters");
+  await button(form, "Keep Draft").click();
+  const kept = button(page.locator('nav[aria-label="Unsaved Drafts"]'), "Active Research");
+  await expect(kept).toBeVisible();
+  await button(page, "Options for Active Research").click();
+  await expect(button(page, "Rename View")).toBeVisible();
+  await expect(button(page, "Update Filters")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await kept.click();
+  await field(peer, "Search Projects").fill("CLI");
+  await button(peer, "Options for Active Research").click();
+  await button(peer, "Update Filters").click();
+  await save(peer);
+  await expect(peer.locator(".view-name")).toHaveText("Active Research");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(form.locator(".conflict")).toContainText("Search · “CLI”");
+  await expect(field(form, "Use saved Filters")).not.toBeChecked();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await fit(page);
+  await snap(page, "view-conflict-phone");
+  await button(form, "Merge Changes").click();
+  await expect(form.locator(".view-criteria").first()).toContainText("CLI");
+  await expect(form.locator(".view-criteria").last()).toContainText("Retrieval");
+  await save(page);
+  await peer.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(peer.locator(".view-name")).toHaveCount(0);
+  await expect(field(peer, "Search Projects")).toHaveValue("CLI");
+  await button(peer, "Active Research").click();
+  await expect(field(peer, "Search Projects")).toHaveValue("Retrieval");
+  const data = await exportAll(peer);
+  expect(data.saved_filters).toHaveLength(2);
+  expect(data.saved_filters.find((v) => v.name === "Active Research")).toMatchObject({
+    revision: 3,
+    filters: { kind: ["Research"], query: "Retrieval", status: ["In Progress"] },
+  });
+  await peer.close();
+  expect(external).toEqual([]);
+});
+
 test("a lost update, subsequent peer edits and private prompt revisions stay separate", async ({
   page,
   context,
@@ -97,6 +161,75 @@ test("a lost update, subsequent peer edits and private prompt revisions stay sep
   await expect(form.getByRole("textbox", { name: "Prompt Text" })).toHaveValue("My revision");
   await save(page, "Save Version 4");
   await peer.close();
+  await tab(page, "Prompts");
+  const versions = field(detail(page), "Search Prompt History");
+  await expect(detail(page).locator("article")).toHaveCount(4);
+  await versions.fill("Version 2");
+  await expect(detail(page).locator("article")).toHaveCount(1);
+  await expect(detail(page).locator("article")).toContainText("Version 2");
+  await expect(detail(page).locator("article")).not.toContainText("Current");
+  await snap(page, "prompt-history");
+  await versions.fill("current");
+  await expect(detail(page).locator("article")).toContainText("Version 4");
+  expect(reads).toHaveLength(2);
+  await button(detail(page), "Copy Handoff").click();
+  const promptChoice = form.getByRole("combobox", { name: "Prompt Version" });
+  const preview = form.getByRole("textbox", { name: "Markdown Preview" });
+  const includePrompt = field(form, "Prompt Text");
+  await expect(includePrompt).not.toBeChecked();
+  await promptChoice.selectOption({ index: 2 });
+  await expect(preview).not.toHaveValue(/Master Prompt/);
+  expect(reads).toHaveLength(2);
+  await snap(page, "handoff-versions");
+  await includePrompt.check();
+  await expect(preview).toHaveValue(/Master Prompt · Version 2\nPrivate revision 2/);
+  expect(reads).toHaveLength(3);
+  await preview.fill("My edited handoff");
+  await promptChoice.selectOption({ index: 0 });
+  await button(page.locator(".confirmation"), "Cancel").click();
+  await expect(preview).toHaveValue("My edited handoff");
+  expect(reads).toHaveLength(3);
+  await promptChoice.selectOption({ index: 0 });
+  await button(page.locator(".confirmation"), "Discard Edits").click();
+  await expect(preview).toHaveValue(/Master Prompt · Version 4\nMy revision/);
+  await expect(preview).not.toHaveValue(/Private revision 2/);
+
+  let resume!: () => void;
+  const held = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const path = "**/rest/v1/prompt_versions?*";
+  await page.route(
+    path,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const requested = page.waitForRequest(path);
+  await promptChoice.selectOption({ index: 1 });
+  const inflight = await requested;
+  const cancelled = page.waitForEvent("requestfailed", (request) => request === inflight);
+  try {
+    await expect(button(form, "Copy Markdown")).toBeDisabled();
+    await expect(preview).not.toHaveValue(/Master Prompt/);
+    await promptChoice.selectOption({ index: 3 });
+    await expect(preview).toHaveValue(/Version 1\nReviewed first version/);
+  } finally {
+    resume();
+  }
+  await cancelled;
+  await expect(preview).not.toHaveValue(/Private revision 3|My revision/);
+  await page.setViewportSize({ width: 320, height: 780 });
+  await fit(page);
+  await snap(page, "handoff-version-phone");
+  await check(page, "Handoff with a prior prompt version");
+  await includePrompt.uncheck();
+  await expect(preview).not.toHaveValue(/Master Prompt/);
+  await expect(promptChoice.locator("option:checked")).toContainText("Version 4");
+  await button(form, "Cancel").click();
+  await page.setViewportSize({ width: 1440, height: 920 });
   const snapshot = await exportAll(page);
   expect(snapshot.projects[0]).toMatchObject({ next_action: null, description: "Newer description" });
   expect(snapshot.prompt_versions.map((p) => p.body)).toEqual([
@@ -329,12 +462,18 @@ test("switching sections cancels late prompts and a delayed copy preserves a new
     const original = window.fetch;
     window.fetch = async (input, init) => {
       if (String(input).includes("/rest/v1/prompt_versions?")) {
+        if (root.dataset.prompt === "mismatch") {
+          const response = await original(input, init);
+          return Response.json({ ...(await response.json()), version: 99 });
+        }
         root.dataset.prompt = "loading";
+        root.dataset.inflight = String(Number(root.dataset.inflight ?? 0) + 1);
         await new Promise<void>((resolve) => {
           init?.signal?.addEventListener(
             "abort",
             () => {
               root.dataset.prompt = "cancelled";
+              root.dataset.inflight = String(Number(root.dataset.inflight) - 1);
               resolve();
             },
             { once: true },
@@ -368,6 +507,26 @@ test("switching sections cancels late prompts and a delayed copy preserves a new
   await expect(root).toHaveAttribute("data-prompt", "cancelled");
   await expect(root).not.toHaveAttribute("data-copy", "waiting");
   await expect(page.getByText("Copy failed.", { exact: false })).toHaveCount(0);
+  await tab(page, "Prompts");
+  await button(detail(page), "Copy Prompt").click();
+  await expect(root).toHaveAttribute("data-inflight", "1");
+  await field(detail(page), "Search Prompt History").fill("v3");
+  await expect(root).toHaveAttribute("data-inflight", "0");
+  await field(detail(page), "Search Prompt History").clear();
+  await button(detail(page), "View Text").click();
+  await expect(root).toHaveAttribute("data-inflight", "1");
+  await button(detail(page), "Copy Prompt").click();
+  await expect(root).toHaveAttribute("data-inflight", "2");
+  await button(detail(page), "Hide").click();
+  await expect(root).toHaveAttribute("data-inflight", "0");
+  await expect(root).not.toHaveAttribute("data-copy", "waiting");
+  await expect(page.getByText("Copy failed.", { exact: false })).toHaveCount(0);
+
+  await root.evaluate((element) => element.setAttribute("data-prompt", "mismatch"));
+  await button(detail(page), "Copy Prompt").click();
+  await expect(page.getByText("Copy failed.", { exact: false })).toBeVisible();
+  await expect(root).not.toHaveAttribute("data-copy", "waiting");
+  await button(page, "Dismiss Error").click();
 
   await tab(page, "Resume");
   await button(detail(page), "Copy Handoff").click();

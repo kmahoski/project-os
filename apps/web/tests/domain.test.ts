@@ -17,13 +17,19 @@ import {
   repositoryLink,
   type ReleaseWindow,
   searchFilters,
+  searchParameters,
+  filterSummary,
+  sameFilters,
+  targetTiming,
   publication,
   dateLabel,
   eventDay,
   plannedLabel,
   homeProjects,
+  historyRows,
   eventLabel,
   handoff,
+  selectedPrompt,
   mutation,
   parseRoute,
   privateDefaults,
@@ -43,6 +49,64 @@ const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL("../../../contracts/" + name + ".json", import.meta.url), "utf8"));
 const record: Detail = fixture("detail");
 const prompt: PromptVersion = fixture("prompt");
+
+test("history matches local fields and exact versions, never the full prompt", () => {
+  for (const { query, note, prompt: found } of fixture("history")) {
+    assert.equal(historyRows(record.notes, query).length, Number(note));
+    assert.equal(historyRows(record.prompts, query).length, Number(found));
+  }
+  const v11 = { ...record.prompts[0], version: 11, summary: "Café" };
+  assert.equal(historyRows([v11], "CAFE\u0301 V11").length, 1);
+  assert.equal(historyRows([v11], "v1").length, 0);
+  assert.equal(historyRows([prompt], "Прва").length, 0);
+  assert.equal(historyRows([v11, ...record.prompts], "current v1").length, 0);
+  assert.equal(historyRows([{ ...record.notes[0], title: "Outline" }], "π OUTLINE").length, 1);
+});
+
+test("view summaries explain scope, matching and filters without changing the saved search", () => {
+  const a = {
+    query: "Atlas C++",
+    archived: true,
+    favorite: true,
+    deep: true,
+    target: ["Today", "Overdue"],
+  };
+  const b = { ...a, words: false, kind: [], target: ["Overdue", "Today"] };
+  assert.equal(sameFilters(a, b), true);
+  assert.equal(sameFilters(a, { ...b, words: true }), false);
+  assert.equal(sameFilters({ query: "", deep: false, kind: [] }, {}), true);
+  assert.deepEqual(filterSummary(a), [
+    "Archived Favorites",
+    "Exact Phrase · “Atlas C++”",
+    "Search Notes & Prompts",
+    "Target Date · Today, Overdue",
+  ]);
+  assert.deepEqual(filterSummary({ query: "Atlas C++", words: true }), [
+    "Projects",
+    "Search · “Atlas C++”",
+  ]);
+});
+
+test("target choices can narrow, combine, and roll forward without pinning the saved day", () => {
+  const open = { target: ["Open targets"] };
+  assert.deepEqual(searchParameters(open), open);
+  const today = toggleValue(open, "target", "Today");
+  assert.deepEqual(today, { target: ["Today"] });
+  assert.deepEqual(searchParameters(today, "2024-02-29"), { target: ["Today"], _today: "2024-02-29" });
+  assert.deepEqual(searchParameters(today, "2024-03-01"), { target: ["Today"], _today: "2024-03-01" });
+  assert.deepEqual(today, { target: ["Today"] });
+  const urgent = toggleValue(today, "target", "Overdue");
+  const week = toggleValue(urgent, "target", "Next 7 days");
+  assert.deepEqual(week, { target: ["Overdue", "Next 7 days"] });
+  assert.deepEqual(toggleValue(week, "target", "Open targets"), open);
+  assert.deepEqual(toggleValue(today, "target", "Today"), {});
+  const item = { ...record.project, target_date: "2024-02-29" };
+  assert.equal(targetTiming(item, "2024-02-28"), undefined);
+  assert.equal(targetTiming(item, "2024-02-29"), "Today");
+  assert.equal(targetTiming(item, "2024-03-01"), "Overdue");
+  assert.equal(targetTiming({ ...item, status: "Completed" }, "2024-03-01"), undefined);
+  assert.equal(targetTiming({ ...item, status: "Cancelled" }, "2024-03-01"), undefined);
+});
 
 test("field choices expire on a new revision or edit and compare against the confirmed write", () => {
   const original = startDraft("projects", { item: record.project });
@@ -134,11 +198,11 @@ test("release search combines metadata, filters and local days without indexing 
   assert.deepEqual(queueResults([item], { ...emptyQueueFilters, visibility: "Public" }).rows, []);
 });
 test("handoff is explicit, editable text, independent of exact prompt copy", () => {
-  const result = handoff(record, privateDefaults, prompt.body);
+  const result = handoff(record, privateDefaults, prompt);
   assert.match(result, /Paper Atlas/);
   assert.match(result, /Write the baseline/);
   assert.doesNotMatch(result, /Прва|example.org|Private finding/);
-  const expanded = handoff(record, { notes: true, prompt: true, links: true }, prompt.body);
+  const expanded = handoff(record, { notes: true, prompt: true, links: true }, prompt);
   assert.match(expanded, /Private finding/);
   assert.match(expanded, /Прва/);
   assert.match(expanded, /https:\/\/example.org\/code/);
@@ -147,6 +211,26 @@ test("handoff is explicit, editable text, independent of exact prompt copy", () 
   assert.doesNotMatch(redact(privateText), /unsafe|example|private.invalid|hidden/);
   assert.doesNotMatch(redact(privateText, true), /unsafe|example|hidden/);
 });
+test("a handoff can only include the selected version from this project", () => {
+  const latest = { ...prompt, id: "other", version: 2, body: "Newest text" };
+  const detail = { ...record, prompts: [latest, record.prompts[0]] };
+  const scope = { ...privateDefaults, prompt: true, promptId: prompt.id };
+  assert.equal(selectedPrompt(detail, privateDefaults), undefined);
+  assert.equal(selectedPrompt(detail, { ...privateDefaults, prompt: true })?.id, latest.id);
+  assert.equal(selectedPrompt(detail, scope)?.id, prompt.id);
+  assert.match(handoff(detail, scope, prompt), /Master Prompt · Version 1\n  Прва/);
+  for (const wrong of [
+    latest,
+    { ...prompt, owner_id: "wrong" },
+    { ...prompt, project_id: "wrong" },
+    { ...prompt, version: 3 },
+  ]) {
+    assert.doesNotMatch(handoff(detail, scope, wrong), /Master Prompt/);
+  }
+  assert.doesNotMatch(handoff(detail, { ...scope, promptId: "gone" }, latest), /Master Prompt/);
+  assert.doesNotMatch(handoff(detail, { ...scope, prompt: false }, prompt), /Master Prompt/);
+});
+
 test("the handoff includes one chosen note unless the full history is explicitly selected", () => {
   const old = { ...record.notes[0], id: "older", body: "Older text" };
   const detail = { ...record, notes: [record.notes[0], old] };

@@ -23,6 +23,7 @@ import { api, explain } from "@/lib/client";
 import {
   dimensions,
   searchFilters,
+  hasRelativeTarget,
   multipleWords,
   plannedLabel,
   emptyQueueFilters,
@@ -53,6 +54,7 @@ import {
   Status,
   opensDialog,
   useLocalDay,
+  TargetDate,
 } from "./ui";
 
 export type Selection = {
@@ -145,7 +147,7 @@ function FilterMenu({ filters, change, options }: FilterProps) {
   const groups = keys
     .map((k) => ({
       k,
-      items: unique([...(filters[k] ?? []), ...suggestions(options, k)]).filter((v) =>
+      items: unique([...suggestions(options, k), ...(filters[k] ?? [])]).filter((v) =>
         (dimensions[k] + " " + v).toLowerCase().includes(term),
       ),
     }))
@@ -158,7 +160,7 @@ function FilterMenu({ filters, change, options }: FilterProps) {
       }}
     >
       <Popover.Trigger asChild>
-        <button aria-label="Filters" className={hasValues ? "active-filter" : ""}>
+        <button className={hasValues ? "active-filter" : ""}>
           <ListFilter /> Filters {count > 0 && <span className="filter-count">{count}</span>}
         </button>
       </Popover.Trigger>
@@ -225,6 +227,9 @@ function FilterMenu({ filters, change, options }: FilterProps) {
               return (
                 <fieldset key={k}>
                   <legend>{dimensions[k]}</legend>
+                  {k === "target" && (
+                    <small>Excludes completed and cancelled projects. The next 7 days include today.</small>
+                  )}
                   {items.map((value) => (
                     <label key={value} className="checkbox">
                       <input
@@ -262,6 +267,7 @@ const sortChoices = {
   activity: "Activity",
   date: "Project Date",
   priority: "Priority",
+  target: "Target Date",
 };
 export type Sort = keyof typeof sortChoices;
 const columns = (Object.keys(sortChoices) as Sort[]).slice(0, 6);
@@ -297,18 +303,21 @@ export function Library({
     return () => clearTimeout(timeout);
   }, [filters.query]);
   const effective = { ...filters, query };
+  const day = useLocalDay();
+  const targetDay = hasRelativeTarget(filters) ? day : undefined;
   const results = useQuery({
-    queryKey: ["projects", effective, sort, desc, offset],
-    queryFn: ({ signal }) => api.projects(effective, sort, desc, offset, 40, signal),
+    queryKey: ["projects", effective, sort, desc, offset, targetDay],
+    queryFn: ({ signal }) => api.projects(effective, sort, desc, offset, 40, signal, targetDay),
     gcTime: query ? 0 : undefined,
-    enabled: query === (filters.query ?? ""),
+    enabled: targetDay !== "" && query === (filters.query ?? ""),
     // Preserve matching row elements and scroll position across a debounced search.
     // Don't show another section or page while changing scopes.
     placeholderData: (previous, source) => {
       const prior = source?.queryKey[1] as Filters | undefined;
       return prior?.archived === filters.archived &&
         prior?.favorite === filters.favorite &&
-        source?.queryKey[4] === offset
+        source?.queryKey[4] === offset &&
+        source.queryKey[5] === targetDay
         ? previous
         : undefined;
     },
@@ -403,7 +412,7 @@ export function Library({
               className="borderless"
               aria-label="Sort by"
               value={sort}
-              onChange={(e) => order(e.target.value as Sort, desc)}
+              onChange={(e) => order(e.target.value as Sort, e.target.value === "target" ? false : desc)}
             >
               {Object.entries(sortChoices).map(([k, label]) => (
                 <option key={k} value={k}>
@@ -557,7 +566,13 @@ export function Library({
                     )}
                   </strong>
                   <span title={p.next_action ?? p.description ?? undefined}>
-                    {p.next_action ?? p.description ?? "No next action"}
+                    {p.target_date && (
+                      <>
+                        <TargetDate project={p} />
+                        {(p.next_action ?? p.description) && " · "}
+                      </>
+                    )}
+                    {p.next_action ?? p.description ?? (!p.target_date && "No next action")}
                   </span>
                 </span>
               </span>

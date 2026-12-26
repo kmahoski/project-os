@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- Apply migration 007 before updating either client. Project search can match words across fields. Exact Phrase preserves consecutive text and older saved views keep their matching mode.
+- Apply pending migrations in order through 008 before updating either client. Filter and sort projects by target date. Home shows the next open targets separately from release dates.
+- Review and update the filters of a saved view. If another window has changed it, compare the two versions before saving.
+- Find notes and prompt versions in the current project. Choose a specific prompt for a handoff and opt into its text separately. Cancel pending reads when switching context.
+- Keep Undo and Redo in sync with Save and Copy in Mac text editors. Clear the previous edit history when replacing a document or discarding a handoff preview.
+- Identify open web sections by their tab titles. Navigate directly to the project list or detail region with assistive technology.
+- On macOS, check the configured local Supabase ports before starting the development stack or connecting tests.
+- Project search can match words across fields. Exact Phrase preserves consecutive text and older saved views keep their matching mode.
 - Jump straight to a release, reopen a kept draft or rename a saved view from the keyboard picker.
 - Combine state and date filters in the publishing queue. See matching counts, sort unfinished work by date and identify links that open repositories.
 - Compare overlapping changes field by field. Keep local edits or choose individual saved values before merging. A confirmed write remains visible after a lost reply.

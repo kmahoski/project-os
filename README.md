@@ -30,9 +30,13 @@ Project OS is a self-hosted workspace for software, research and publishing. Ope
 
 Search Projects for a name and tool together, such as `Atlas C++`. Choose **Exact Phrase** for consecutive text. Existing saved searches keep their original matching behavior. Include notes and prompts only when needed.
 
+**Plan the week.** Home shows the first three open project targets. Select **View Targets** to see them all. In Projects, combine **Overdue** and **Next 7 days** to include late work and the week ahead. Choose **Update Filters** from a saved view’s menu to review and save the new criteria. Relative dates move with your local calendar.
+
+**Find earlier work.** Search Notes by text or date, and Prompts by tool, summary, date or version (for example, `v2`). Prompt search leaves the full text closed. In **Copy Handoff**, choose a version before selecting **Prompt Text**. Check the preview before copying.
+
 ## Quick Start
 
-> **Upgrading an existing installation?** Apply pending migrations in order through [007](supabase/migrations/20261225000700_search_and_release_links.sql) before updating either client. This adds cross-field search and identifies repository links in the queue. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
+> **Upgrading an existing installation?** Apply pending migrations in order through [008](supabase/migrations/20261226000800_project_targets.sql) before updating either client. Migration 007 adds cross-field search and repository labels. Migration 008 adds target date filters and sorting. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
 
 The verified development environment uses Apple silicon, Node 22.24.0, pnpm 9.15.9, PostgreSQL 17 command-line tools on your PATH and Xcode 27 for the Mac app. The web app can run independently. The pinned Supabase CLI runs the local backend. See [setup and prerequisites](docs/SETUP.md) for details.
 

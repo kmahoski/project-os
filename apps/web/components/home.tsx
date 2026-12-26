@@ -8,28 +8,33 @@ import {
   Clock3,
   CornerDownRight,
   FolderPlus,
+  Target,
   Plus,
   Star,
 } from "lucide-react";
 import { api, explain } from "@/lib/client";
+import { dateLabel, homeProjects, upcoming, type QueueItem, type Summary } from "@/lib/domain";
 import {
-  dateLabel,
-  homeProjects,
-  plannedLabel,
-  upcoming,
-  type QueueItem,
-  type Summary,
-} from "@/lib/domain";
-import { Activity, Empty, KindIcon, Notice, Pending, Status, opensDialog, useLocalDay } from "./ui";
+  Activity,
+  Empty,
+  KindIcon,
+  Notice,
+  Pending,
+  Status,
+  TargetDate,
+  opensDialog,
+  useLocalDay,
+} from "./ui";
 import { useQueue, type Selection } from "./library";
 
 type Props = Selection & {
   navigate: (page: "projects" | "favorites" | "queue") => void;
   capture: () => void;
+  openTargets: () => void;
+  selectTarget: (id: string) => void;
 };
 
 function ContinueProject({ item, selected, select }: Selection & { item: Summary }) {
-  const day = useLocalDay();
   return (
     <button
       className="home-row continue-project"
@@ -61,7 +66,11 @@ function ContinueProject({ item, selected, select }: Selection & { item: Summary
         <span className="resume-link">
           Resume Project <ArrowRight />
         </span>
-        {item.target_date && <small>Target · {plannedLabel(item.target_date, day)}</small>}
+        {item.target_date && (
+          <small>
+            <TargetDate project={item} />
+          </small>
+        )}
       </span>
     </button>
   );
@@ -136,7 +145,7 @@ function ScheduledRelease({ item, selectedRelease, selectRelease }: Selection & 
   );
 }
 
-export function Home({ navigate, capture, ...selection }: Props) {
+export function Home({ navigate, capture, openTargets, selectTarget, ...selection }: Props) {
   const favorites = useQuery({
     queryKey: ["home", "favorites"],
     queryFn: ({ signal }) => api.projects({ favorite: true }, "activity", true, 0, 5, signal),
@@ -145,18 +154,28 @@ export function Home({ navigate, capture, ...selection }: Props) {
     queryKey: ["home", "recent"],
     queryFn: ({ signal }) => api.projects({}, "activity", true, 0, 8, signal),
   });
+  const targets = useQuery({
+    queryKey: ["home", "targets"],
+    queryFn: ({ signal }) => api.projects({ target: ["Open targets"] }, "target", false, 0, 3, signal),
+  });
   const queue = useQueue();
   const soon = upcoming(queue.data ?? []).slice(0, 5);
   if (recent.isPending) return <Pending />;
   if (!recent.data) return <Notice retry={() => void recent.refetch()}>{explain(recent.error)}</Notice>;
   const { featured, starred, others } = homeProjects(recent.data.items, favorites.data?.items ?? []);
-  const failed = [recent, favorites, queue].filter((query) => query.isRefetchError);
+  const failed = [recent, favorites, targets, queue].filter((query) => query.isRefetchError);
   const refreshNotice = failed.length > 0 && (
     <Notice retry={() => failed.forEach((query) => void query.refetch())}>
       Couldn’t refresh{" "}
       {failed
         .map((query) =>
-          query === recent ? "recent projects" : query === favorites ? "favorites" : "releases",
+          query === recent
+            ? "recent projects"
+            : query === favorites
+              ? "favorites"
+              : query === targets
+                ? "targets"
+                : "releases",
         )
         .join(", ")}
       . Showing the last results.
@@ -219,27 +238,57 @@ export function Home({ navigate, capture, ...selection }: Props) {
           </section>
         )}
       </div>
-      <section className="schedule">
-        <header className="group">
-          <h2>
-            <CalendarDays /> Upcoming Releases
-          </h2>
-          <button className="quiet" onClick={() => navigate("queue")}>
-            Open Queue <ArrowRight />
-          </button>
-        </header>
-        {queue.isPending ? (
-          <Pending title="Loading Releases" />
-        ) : !queue.data ? (
-          <Notice retry={() => void queue.refetch()}>Couldn’t load releases.</Notice>
-        ) : soon.length ? (
-          soon.map((item) => <ScheduledRelease item={item} key={item.id} {...selection} />)
-        ) : (
-          <p className="home-hint">
-            Planned and ready releases will appear here. Add one from a project’s Releases section.
-          </p>
+      <div className="schedule">
+        {targets.isLoadingError && (
+          <Notice retry={() => void targets.refetch()}>Couldn’t load project targets.</Notice>
         )}
-      </section>
+        {!!targets.data?.items.length && (
+          <section className="home-targets">
+            <header className="group">
+              <h2>
+                <Target /> Project Targets
+              </h2>
+              <button className="quiet" onClick={openTargets}>
+                View Targets <ArrowRight />
+              </button>
+            </header>
+            {targets.data.items.map((item) => (
+              <button
+                className="target-row"
+                key={item.id}
+                data-target={item.id}
+                aria-pressed={selection.selected === item.id}
+                onClick={() => selectTarget(item.id)}
+              >
+                <strong title={item.name}>{item.name}</strong>
+                <TargetDate project={item} format="home" />
+                <ChevronRight className="trail" />
+              </button>
+            ))}
+          </section>
+        )}
+        <section>
+          <header className="group">
+            <h2>
+              <CalendarDays /> Upcoming Releases
+            </h2>
+            <button className="quiet" onClick={() => navigate("queue")}>
+              Open Queue <ArrowRight />
+            </button>
+          </header>
+          {queue.isPending ? (
+            <Pending title="Loading Releases" />
+          ) : !queue.data ? (
+            <Notice retry={() => void queue.refetch()}>Couldn’t load releases.</Notice>
+          ) : soon.length ? (
+            soon.map((item) => <ScheduledRelease item={item} key={item.id} {...selection} />)
+          ) : (
+            <p className="home-hint">
+              Planned and ready releases will appear here. Add one from a project’s Releases section.
+            </p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

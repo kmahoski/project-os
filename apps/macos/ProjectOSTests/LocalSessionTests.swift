@@ -29,6 +29,54 @@ import XCTest
         XCTAssertNil(after)
     }
 
+    func testProjectTargetsAndSavedCalendarWindows() async throws {
+        let (config, email, password) = try fixture()
+        let api = Service(config, namespace: "test-targets-" + UUID().uuidString)
+        let model = Workspace(api: api)
+        model.account = try await api.login(email: email, password: password)
+        let today = Day.string()
+        let due = try await api.write(Change(.projects, values: [
+            "name": .text("Calendar proof"), "target_date": .text(today)
+        ]))
+        let previous = try await api.write(Change(.projects, values: [
+            "name": .text("Calendar research"), "target_date": .text("2024-02-29")
+        ]))
+        try await api.write(Change(.projects, values: [
+            "name": .text("Calendar shipped"), "target_date": .text(today), "status": .text("Completed")
+        ]))
+        await model.refresh()
+        XCTAssertEqual(model.targets.map(\.id), [previous, due])
+        XCTAssertEqual(model.targets.first?.project.targetTiming(on: today), "Overdue")
+        XCTAssertEqual(model.targets.last?.project.targetTiming(on: today), "Today")
+        model.openTargets()
+        await model.openFirstMatch()
+        XCTAssertEqual(model.selected, previous)
+        let filters = FilterSet(["target": .list(["Today"])])
+        let view = try await api.write(Change(.filters, values: [
+            "name": .text("Calendar today"), "filters": .object(filters.fields)
+        ]))
+        let options = try await api.options()
+        let saved = try XCTUnwrap(options.saved_filters.first { $0.id == view })
+        XCTAssertEqual(saved.filters, filters)
+        model.openView(saved)
+        await model.openFirstMatch()
+        XCTAssertEqual(model.page.items.map(\.id), [due])
+        XCTAssertEqual(model.selected, due)
+        model.select(nil)
+        model.filters["target"] = ["Overdue"]
+        model.updateFilters(saved)
+        let draft = try XCTUnwrap(model.editing)
+        let applied = await model.save(draft.message(), editor: true)
+        XCTAssertTrue(applied)
+        XCTAssertEqual(model.savedView?.id, view)
+        XCTAssertEqual(model.savedView?.revision, 2)
+        XCTAssertEqual(model.savedView?.filters["target"], ["Overdue"])
+        XCTAssertNil(model.savedView?.filters.fields["_today"])
+        XCTAssertEqual(model.page.items.map(\.id), [previous])
+        await model.signOut()
+        XCTAssertTrue(model.targets.isEmpty)
+    }
+
     func testPublishingFiltersAndBookArchive() async throws {
         let (config, email, password) = try fixture()
         let api = Service(config, namespace: "test-releases-" + UUID().uuidString)
@@ -272,14 +320,24 @@ import XCTest
         XCTAssertTrue(stored.body.utf8.elementsEqual(body.utf8))
         XCTAssertNil(model.promptPreview)
         let prompt = try XCTUnwrap(model.detail?.prompts.first)
-        let late = Task { await model.loadPrompt(prompt, copyOnly: false) }
-        await Task.yield()
+        let late = try XCTUnwrap(model.loadPrompt(prompt, copyOnly: false))
+        XCTAssertEqual(model.pendingPrompt?.info.id, prompt.id)
         model.edit(Draft(detail.project))
         await late.value
+        XCTAssertTrue(late.isCancelled)
         XCTAssertNil(model.pendingPrompt)
         XCTAssertNil(model.promptPreview)
         model.editing = nil
-        await model.loadPrompt(prompt, copyOnly: false)
+        model.tab = .prompts
+        let filtered = try XCTUnwrap(model.loadPrompt(prompt, copyOnly: false))
+        model.historyQuery = "other"
+        await filtered.value
+        XCTAssertTrue(filtered.isCancelled)
+        XCTAssertNil(model.pendingPrompt)
+        XCTAssertNil(model.promptPreview)
+        model.historyQuery = ""
+        let available = try XCTUnwrap(model.loadPrompt(prompt, copyOnly: false))
+        await available.value
         XCTAssertTrue(model.promptPreview?.value.body.utf8.elementsEqual(body.utf8) == true)
         await model.signOut()
         XCTAssertNil(model.promptPreview)

@@ -118,7 +118,56 @@ struct FilterSet: Hashable, Codable, Sendable {
 
     mutating func toggle(_ key: String, _ value: String) {
         let remaining = self[key].filter { $0.lowercased() != value.lowercased() }
-        self[key] = remaining.count == self[key].count ? remaining + [value] : remaining
+        if remaining.count != self[key].count {
+            self[key] = remaining
+            return
+        }
+        // Disjoint windows can be combined. A narrower choice replaces its parent.
+        self[key] = remaining.filter { other in
+            guard key == "target", other != "No target", value != "No target" else { return true }
+            return value != "Open targets" && other != "Open targets" &&
+                (value == "Overdue" || other == "Overdue")
+        } + [value]
+    }
+
+    func sameCriteria(as other: FilterSet) -> Bool {
+        func ordered(_ fields: Fields) -> Fields {
+            fields.mapValues { value in
+                if case let .list(values) = value {
+                    return .list(values.sorted())
+                }
+                return value
+            }
+        }
+        return ordered(fields) == ordered(other.fields)
+    }
+
+    var summary: String {
+        let area = self[flag: "archived"] ? (self[flag: "favorite"] ? "Archived Favorites" : "Archive") :
+            (self[flag: "favorite"] ? "Favorites" : "Projects")
+        var lines = [area]
+        if !query.isEmpty {
+            let label = hasMultipleWords && !self[flag: "words"] ? "Exact Phrase" : "Search"
+            lines.append(label + " · “" + query + "”")
+        }
+        if self[flag: "deep"] {
+            lines.append("Search Notes & Prompts")
+        }
+        for (key, label) in WorkspaceOptions.dimensions where !self[key].isEmpty {
+            lines.append(label + " · " + self[key].joined(separator: ", "))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    var relativeTarget: Bool {
+        self["target"].contains { ["Today", "Overdue", "Next 7 days"].contains($0) }
+    }
+
+    func forSearch(on day: String = Day.string()) -> FilterSet {
+        guard relativeTarget else { return self }
+        var request = self
+        request.fields["_today"] = .text(day)
+        return request
     }
 }
 
@@ -130,7 +179,10 @@ struct WorkspaceOptions: Decodable, Sendable {
     var archived = 0
 
     static let dimensions = [
-        ("status", "Status"), ("kind", "Kind"), ("priority", "Priority"), ("client", "Client or Collection"),
+        ("status", "Status"), ("kind", "Kind"), ("priority", "Priority"), ("target", "Target Date"), (
+            "client",
+            "Client or Collection"
+        ),
         ("categories", "Categories"), ("tags", "Tags"), ("ai_tools", "AI Tools"), ("models", "Models"),
         ("ides", "IDEs"), ("stack", "Stack"), ("platforms", "Platforms"), ("structure", "Repository Structure"),
         ("repository_visibility", "Repository Visibility"), ("publication", "Publication"), ("channel", "Channel"),
@@ -151,6 +203,7 @@ struct WorkspaceOptions: Decodable, Sendable {
                 "Other"
             ]
         case "priority": WorkPriority.allCases.map(\.rawValue)
+        case "target": ["Open targets", "Overdue", "Today", "Next 7 days", "No target"]
         case "structure": RepositoryStructure.allCases.map(\.rawValue)
         case "visibility", "repository_visibility": Visibility.allCases.map(\.rawValue)
         case "publication": ["Live", "Public", "No Live Releases", "No Releases"]
@@ -203,10 +256,14 @@ struct HomeProjects: Sendable {
 }
 
 enum ProjectOrder: String, CaseIterable, Sendable {
-    case activity, name, status, kind, stack, date, priority, publication
+    case activity, name, status, kind, stack, date, target, priority, publication
 
     var title: String {
-        self == .date ? "Project Date" : rawValue.capitalized
+        switch self {
+        case .date: "Project Date"
+        case .target: "Target Date"
+        default: rawValue.capitalized
+        }
     }
 
     // The table describes the sort. PostgreSQL applies it to the entire result
@@ -219,7 +276,7 @@ enum ProjectOrder: String, CaseIterable, Sendable {
         case .kind: KeyPathComparator(\.kindLabel)
         case .stack: KeyPathComparator(\.stackLabel)
         case .publication: KeyPathComparator(\.live)
-        case .date, .priority: nil
+        case .date, .target, .priority: nil
         }
     }
 }
@@ -269,6 +326,45 @@ struct PromptInfo: Identifiable, Decodable, Hashable, Sendable {
     let version: Int
     let summary, tool: String?
     let created_at: String
+
+    func matches(_ value: PromptVersion, in detail: Detail) -> Bool {
+        value.id == id && value.version == version &&
+            value.project_id == detail.id && value.owner_id == detail.project.owner_id
+    }
+}
+
+// This search stays in the detail pane. PromptInfo has no body, even after
+// a prompt has been viewed or copied.
+struct HistorySearch {
+    private let terms: [Substring]
+
+    init(_ query: String, prompts: Bool = false) {
+        let value = query.precomposedStringWithCanonicalMapping.lowercased()
+        let normalized = prompts ? value.replacingOccurrences(
+            of: #"\bversion\s+([0-9]+)\b"#, with: "v$1", options: .regularExpression
+        ) : value
+        terms = normalized.split(whereSeparator: \.isWhitespace)
+    }
+
+    func matches(_ note: Note) -> Bool {
+        guard !terms.isEmpty else { return true }
+        let text = [note.title, note.body, note.note_date, Day.label(note.note_date)]
+            .compactMap { $0 }.joined(separator: " ").precomposedStringWithCanonicalMapping.lowercased()
+        return terms.allSatisfy { text.contains($0) }
+    }
+
+    func matches(_ prompt: PromptInfo, current: Bool) -> Bool {
+        guard !terms.isEmpty else { return true }
+        let day = Day.event(prompt.created_at).map(Day.string)
+        let text = [prompt.summary, prompt.tool, "version", current ? "current" : nil, day, Day.label(day)]
+            .compactMap { $0 }.joined(separator: " ").precomposedStringWithCanonicalMapping.lowercased()
+        return terms.allSatisfy { term in
+            if term.hasPrefix("v"), term.count > 1, term.dropFirst().allSatisfy({ $0.isASCII && $0.isNumber }) {
+                return term == "v" + String(prompt.version)
+            }
+            return text.contains(term)
+        }
+    }
 }
 
 struct Detail: Decodable, Identifiable, Sendable {
@@ -472,6 +568,16 @@ func webURL(_ value: String?) -> URL? {
           let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
           (1 ... 65535).contains(url.port ?? 443) else { return nil }
     return url
+}
+
+extension Project {
+    func targetTiming(on day: String) -> String? {
+        guard let target_date, status != .completed, status != .cancelled else { return nil }
+        if target_date < day {
+            return "Overdue"
+        }
+        return target_date == day ? "Today" : nil
+    }
 }
 
 enum Day {

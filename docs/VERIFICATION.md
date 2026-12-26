@@ -4,9 +4,13 @@ Use the [local setup](SETUP.md) and synthetic identities only. Run commands from
 
 ## Review Checks
 
-- Apply pending migrations through 007 on the local stack. Search for a name and a separate technology together. Toggle **Exact Phrase**, save the view and check the same mode on the other client. A private note should only contribute matches when explicitly enabled.
+- Apply pending migrations through 008 on the local stack. Search for a name and a separate technology together. Toggle **Exact Phrase**, save the view and check the same mode on the other client. A private note should only contribute matches when explicitly enabled.
 - In the keyboard picker open a release by title and format, rename a saved view with Shift+Return, and resume a kept draft. Check keyboard focus after closing. Search for a word found only in the body of the draft and verify there is no match.
+- Open **View Targets** on Home. Confirm that completed and cancelled work is absent, and that target dates and release dates can differ. Combine overdue work with the next seven days, then save and reload on another client. Relative filters should follow the device across midnight. Check both sort directions with undated rows.
+- Change a saved view with **Update Filters**. Compare the old and new criteria before saving. Test a competing update, a kept draft and a view that changes in another window while the local query is still open.
+- Search Notes by content and Prompts by metadata. Check `v1` against `v11` using the [history fixture](../contracts/history.json). Switch projects to clear the search. Choose an older prompt in a handoff. Check network activity for the first body request only after selecting **Prompt Text**. Deselect while it is loading and confirm the preview and clipboard stay clear of that text.
 - Combine state and schedule filters. Check the counts, ordering, midnight rollover, a restricted repository fallback and a release with its own URL.
+- Edit a Mac handoff with prompt text selected. Undo and redo a change, then confirm that the preview and copied Markdown agree. Turn the option off, discard the edits and verify that Undo cannot restore the prompt.
 - Change two fields differently in two windows. Pick the saved value for one and merge. Check the remaining local edit before saving. Repeat after a new server revision. Leave a prompt request in flight while switching sections and check that it cannot write to the clipboard.
 
 ## Complete Pass
@@ -34,7 +38,7 @@ The Testing configuration builds Project OS Tests in `build/DerivedData/Build/Pr
 | Development browser | `pnpm test:e2e` starts or reuses the loopback dev server on 3000. Use this only with this workspace's dev server. |
 | Production browser | After `pnpm build` run `PROJECT_OS_E2E_PRODUCTION=1 pnpm test:e2e`. Playwright starts and stops `next start` on port 3001 with the local Supabase configuration. |
 
-The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 25 states including sign-in, populated workspaces, the filtered phone queue, a missing repository, a narrow conflict review, note selection and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
+The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 31 states including project targets, saved view updates, history search, prompt selection, sign-in, populated workspaces, the filtered phone queue, a missing repository, a narrow conflict review, note selection and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
 
 The browser suite covers an interrupted update followed by peer edits, explicit prompt review, archiving the only record on the last page, refresh failures and an unavailable repository in another tab. The shared Swift and browser fixtures exercise redacted URLs, email addresses and exact text. The Mac tests check independent refresh failures and Unicode edits.
 

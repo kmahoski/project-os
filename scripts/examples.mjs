@@ -22,6 +22,7 @@ export async function seed(call) {
       categories: ["Publishing"],
       ai_tools: ["Claude"],
       tags: ["Manuscript"],
+      target_date: date(-2),
       description: "Short essays on how independent teams design software.",
       next_action: "Proofread the chapter on access patterns.",
       favorite: true,
@@ -49,6 +50,7 @@ export async function seed(call) {
       status: "Planned",
       next_action: "Define tags for the first collection.",
       tags: ["Reference"],
+      target_date: date(4),
     });
     const paper = await project("Lightweight Retrieval Study", {
       kind: "Research",
@@ -60,6 +62,7 @@ export async function seed(call) {
       favorite: true,
       priority: "High",
       client: "Graduate Research",
+      target_date: date(),
       next_action: "Compare recall across the two baseline models.",
     });
     await add(

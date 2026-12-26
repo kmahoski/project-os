@@ -65,7 +65,13 @@ struct Service: ProjectAPI {
             let p_desc: Bool
             let p_offset, p_limit: Int
         }
-        let search = Search(p_filters: filters, p_sort: sort, p_desc: descending, p_offset: offset, p_limit: limit)
+        let search = Search(
+            p_filters: filters.forSearch(),
+            p_sort: sort,
+            p_desc: descending,
+            p_offset: offset,
+            p_limit: limit
+        )
         return try await client.rpc("search_projects", params: search).execute().value
     }
 

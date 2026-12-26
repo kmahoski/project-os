@@ -14,9 +14,9 @@ precondition(Day.event(detail.project.created_at) != nil && Day.event(detail.pro
 precondition(Day.string(Day.date(detail.project.project_date)!) == "2024-02-29")
 precondition(detail.upcoming?.state == .ready && detail.url(for: detail.releases[0])?.host == "example.org")
 precondition(prompt.body == "  Прва верзија — Café\n\n```ts\nconst π = 3.14159;\n```\n")
-let text = Handoff.text(detail, prompt: prompt.body)
+let text = Handoff.text(detail, prompt: prompt)
 precondition(!text.contains("Прва") && !text.contains("example.org") && !text.contains("Private finding"))
-let expanded = Handoff.text(detail,scope: .init(notes:true,prompt:true,links:true),prompt:prompt.body)
+let expanded = Handoff.text(detail,scope: .init(notes:true,prompt:true,links:true),prompt:prompt)
 precondition(expanded.contains("Прва") && expanded.contains("https://example.org/chat"))
 struct PrivacyExample: Decodable { let input: String; let hidden: String; let shared: String }
 let examples = try decoder.decode([PrivacyExample].self, from: Data(contentsOf: URL(fileURLWithPath:"contracts/privacy.json")))

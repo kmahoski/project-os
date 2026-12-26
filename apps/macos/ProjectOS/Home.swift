@@ -23,7 +23,7 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 24) {
                             ResumeSpotlight(item: first, compact: compact)
                             if !projects.starred.isEmpty || !first.project.favorite {
-                                group("Favorites", symbol: "star.fill", destination: .favorites) {
+                                group("Favorites", symbol: "star.fill", show: { model.navigate(.favorites) }) {
                                     if projects.starred.isEmpty {
                                         hint(model.unavailable
                                             .contains(.favorites) ? "Refresh to load favorites." :
@@ -33,19 +33,38 @@ struct HomeView: View {
                                 }
                             }
                             if !projects.others.isEmpty {
-                                group("Recently Active", symbol: "clock", destination: .projects) {
+                                group("Recently Active", symbol: "clock", show: { model.navigate(.projects) }) {
                                     ForEach(projects.others) { item in ProjectRow(item: item, compact: compact) }
                                 }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                        group("Upcoming Releases", symbol: "calendar", destination: .queue) {
-                            if upcoming.isEmpty {
-                                hint(model.unavailable.contains(.releases) ? "Refresh to load releases." :
-                                    "Add a planned or ready release from a project’s Releases section.")
+                        VStack(alignment: .leading, spacing: 24) {
+                            if !model.targets.isEmpty {
+                                group(
+                                    "Project Targets",
+                                    symbol: "target",
+                                    action: "View Targets",
+                                    show: model.openTargets
+                                ) {
+                                    ForEach(model.targets) { item in
+                                        TargetRow(item: item)
+                                    }
+                                }
                             }
-                            TimelineView(.everyMinute) { context in
-                                ForEach(upcoming.prefix(5)) { item in
-                                    ReleaseRow(item: item, scheduled: true, today: Day.string(context.date))
+                            group(
+                                "Upcoming Releases",
+                                symbol: "calendar",
+                                action: "Open Queue",
+                                show: { model.navigate(.queue) }
+                            ) {
+                                if upcoming.isEmpty {
+                                    hint(model.unavailable.contains(.releases) ? "Refresh to load releases." :
+                                        "Add a planned or ready release from a project’s Releases section.")
+                                }
+                                TimelineView(.everyMinute) { context in
+                                    ForEach(upcoming.prefix(5)) { item in
+                                        ReleaseRow(item: item, scheduled: true, today: Day.string(context.date))
+                                    }
                                 }
                             }
                         }
@@ -81,29 +100,57 @@ struct HomeView: View {
     private func group(
         _ title: String,
         symbol: String,
-        destination: Destination,
+        action: String = "View All",
+        show: @escaping () -> Void,
         @ViewBuilder rows: () -> some View
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).foregroundStyle(destination == .favorites ? Color.orange : .secondary)
+                Image(systemName: symbol).foregroundStyle(symbol == "star.fill" ? Color.orange : .secondary)
                     .accessibilityHidden(true)
                 Text(title).font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader).lineLimit(1).minimumScaleFactor(0.88)
                 Spacer(minLength: 6)
-                Button {
-                    model.navigate(destination)
-                } label: {
+                Button(action: show) {
                     ViewThatFits(in: .horizontal) {
-                        Text(destination == .queue ? "Open Queue" : "View All").fixedSize()
+                        Text(action).fixedSize()
                         Image(systemName: "chevron.right").font(.callout)
                     }
-                }.buttonStyle(.link).help("Show " + destination.rawValue)
-                    .accessibilityLabel("Show " + destination.rawValue)
+                }.buttonStyle(.link).help(action == "View All" ? "Show " + title : action)
+                    .accessibilityLabel(action == "View All" ? "Show " + title : action)
             }.padding(.horizontal, 8).padding(.bottom, 8)
             Divider()
             rows()
         }
+    }
+}
+
+private struct TargetRow: View {
+    @Environment(Workspace.self) private var model
+    @State private var hovered = false
+    let item: Summary
+
+    var body: some View {
+        Button {
+            model.select(item.id)
+            model.tab = .resume
+        } label: {
+            HStack(spacing: 8) {
+                Text(verbatim: item.project.name).fontWeight(.medium).lineLimit(2)
+                    .multilineTextAlignment(.leading).help(item.project.name)
+                Spacer(minLength: 0)
+                ProjectTarget(project: item.project, format: .home).font(.callout).fixedSize()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }.padding(8).frame(minHeight: 38)
+                .background(
+                    model.selected == item.id && model.selectedRelease == nil ? Color.accentColor.opacity(0.13) :
+                        hovered ? Color.secondary.opacity(0.07) : .clear,
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovered = $0 }
+        .contextMenu { ProjectMenu(p: item.project) }
     }
 }
 
@@ -160,13 +207,12 @@ private struct ResumeSpotlight: View {
                         Image(systemName: "arrow.right").font(.callout)
                     }.foregroundStyle(.tint)
                     Spacer(minLength: 4)
-                    if !compact, let target = project.target_date {
-                        Text("Target · " + Day.label(target)).font(.callout).foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    if !compact, project.target_date != nil {
+                        ProjectTarget(project: project).font(.callout)
                     }
                 }
-                if compact, let target = project.target_date {
-                    Text("Target · " + Day.label(target)).font(.callout).foregroundStyle(.secondary)
+                if compact, project.target_date != nil {
+                    ProjectTarget(project: project).font(.callout)
                 }
             }.padding(compact ? 14 : 18)
                 .background(

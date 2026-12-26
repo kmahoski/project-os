@@ -71,7 +71,7 @@ struct WorkspaceCommands: Commands {
             Divider()
             Button("Copy Prompt", systemImage: "doc.on.doc") {
                 if let info = model.detail?.prompts.first {
-                    Task { await model.loadPrompt(info, copyOnly: true) }
+                    model.loadPrompt(info, copyOnly: true)
                 }
             }.keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(workspaceUnavailable || model.detail?.prompts.first == nil || model.pendingPrompt != nil)
@@ -108,6 +108,12 @@ struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .focusedSceneValue(\.inWorkspace, true)
         .task { await model.start() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            model.refreshRelativeTargets()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            model.refreshRelativeTargets()
+        }
         .onChange(of: phase) { _, value in
             if value == .active && model.account != nil {
                 Task { await model.refresh() }

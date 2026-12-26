@@ -22,6 +22,7 @@ begin
     (select visibility::text from public.repositories where url = 'https://example.org/source');
   assert public.search_projects('{"archived":true}')->>'total' = '1';
   assert public.search_projects('{"query":"C++"}')->>'total' = '1';
+  assert public.search_projects('{"target":["Today"],"_today":"2028-02-29"}','target',false)->>'total'='1';
   assert public.write_record('saved_filters','00000000-0000-4000-8000-000000000008',null,0,
     '{"name":"Ready","filters":{"state":["Ready"]}}','00000000-0000-4000-8000-000000000009')
     = '00000000-0000-4000-8000-000000000008'::uuid;

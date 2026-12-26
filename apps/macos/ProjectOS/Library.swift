@@ -12,6 +12,71 @@ struct ProjectLibrary: View {
     }
 }
 
+struct ProjectTarget: View {
+    enum Format { case row, home, detail }
+    let project: Project
+    var format = Format.row
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.backgroundProminence) private var prominence
+
+    // AppKit draws a selected list row over the user's accent color.
+    // Let it use its contrasting foreground instead of tinting the label.
+    private func foreground(_ timing: String?) -> Color {
+        if prominence == .increased {
+            return .primary
+        }
+        if timing == "Overdue" {
+            return colorScheme == .dark ? Color(red: 0.95, green: 0.74, blue: 0.45) :
+                Color(red: 0.54, green: 0.32, blue: 0.05)
+        }
+        if timing == "Today" {
+            return colorScheme == .dark ? Color(red: 0.59, green: 0.79, blue: 1) :
+                Color(red: 0.12, green: 0.34, blue: 0.62)
+        }
+        return .secondary
+    }
+
+    var body: some View {
+        if let value = project.target_date, let date = Day.date(value) {
+            TimelineView(.everyMinute) { context in
+                let day = Day.string(context.date)
+                let timing = project.targetTiming(on: day)
+                let absolute = Day.label(value)
+                let short = value.prefix(4) == day.prefix(4) ? date
+                    .formatted(.dateTime.month(.abbreviated).day()) : absolute
+                let title = timing ?? (format == .home ? "" : "Target")
+                let label = format == .detail ? title + " · " + absolute : timing == "Today" ? "Today" :
+                    title.isEmpty ? short : title + " · " + short
+                Text(label).lineLimit(1).fontWeight(timing == nil ? .regular : .semibold)
+                    .foregroundStyle(foreground(timing))
+                    .help("Target · " + absolute)
+                    .accessibilityLabel((timing ?? "Target") + " · " + absolute)
+            }
+        }
+    }
+}
+
+private struct ProjectSubtitle: View {
+    let project: Project
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if project.target_date != nil {
+                ProjectTarget(project: project).layoutPriority(1)
+            }
+            if let action = project.next_action ?? project.description {
+                if project.target_date != nil {
+                    Text("·")
+                }
+                Text(action).lineLimit(compact ? 2 : 1)
+            } else if project.target_date == nil {
+                Text("No next action")
+            }
+        }.font(.callout).foregroundStyle(.secondary)
+    }
+}
+
 struct ProjectRow: View {
     @Environment(Workspace.self) private var model
     let item: Summary
@@ -63,9 +128,7 @@ struct ProjectRow: View {
                         ProjectFlags(project: p)
                     }
                 }
-                Text(p.next_action ?? p.description ?? "No next action").lineLimit(compact ? 2 : 1)
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
+                ProjectSubtitle(project: p, compact: compact)
                 if model.isLibrary {
                     Text([p.kind, p.stack.isEmpty ? nil : p.stack.joined(separator: ", "), item.publication]
                         .compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
@@ -267,8 +330,7 @@ private struct ProjectList: View {
                     Text(p.name).fontWeight(.semibold).lineLimit(1)
                     ProjectFlags(project: p)
                 }
-                Text(p.next_action ?? p.description ?? "No next action").font(.callout).foregroundStyle(.secondary)
-                    .lineLimit(1)
+                ProjectSubtitle(project: p)
             }
         }.padding(.vertical, 9)
             .help([p.name, p.next_action].compactMap { $0 }.joined(separator: "\n"))
@@ -312,6 +374,9 @@ private struct ProjectList: View {
                 Menu {
                     ForEach(ProjectOrder.allCases, id: \.self) { key in
                         Button {
+                            if key == .target {
+                                model.descending = false
+                            }
                             model.order = key
                             model.loadList(reset: true)
                         } label: {
@@ -426,6 +491,13 @@ private struct FiltersPopover: View {
                     }
                     ForEach(visible, id: \.0) { key, label, items in
                         Text(label).font(.headline).padding(.top, 8)
+                        if key == "target" {
+                            Text("Excludes completed and cancelled projects. The next 7 days include today.")
+                                .font(.callout).foregroundStyle(.secondary).fixedSize(
+                                    horizontal: false,
+                                    vertical: true
+                                )
+                        }
                         ForEach(items, id: \.self) { value in
                             Toggle(value, isOn: Binding(
                                 get: { model.filters.includes(key, value) },

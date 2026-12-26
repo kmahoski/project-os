@@ -1,0 +1,10 @@
+[
+  { "query": "  ", "note": true, "prompt": true },
+  { "query": "2024-03-01 pRIVate", "note": true, "prompt": false },
+  { "query": "SWIFT 3.14 π", "note": true, "prompt": false },
+  { "query": "chatgpt V1", "note": false, "prompt": true },
+  { "query": "Version 1 CURRENT", "note": false, "prompt": true },
+  { "query": "version 11", "note": false, "prompt": false },
+  { "query": "Прва", "note": false, "prompt": false },
+  { "query": "ChatGPT finding", "note": false, "prompt": false }
+]

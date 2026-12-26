@@ -15,6 +15,8 @@ import {
 import {
   type WorkspaceOptions,
   type Dimension,
+  type Filters,
+  filterSummary,
   type Write,
   containsCredential,
   safeURL,
@@ -62,7 +64,9 @@ function fieldLabel(key: string) {
   );
 }
 
-function fieldText(value: Json) {
+function fieldText(value: Json, key: string) {
+  if (key === "filters" && value && typeof value === "object")
+    return filterSummary(value as Filters).join("\n");
   if (Array.isArray(value)) return value.join(", ") || "None";
   if (typeof value === "object" && value) return JSON.stringify(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -170,7 +174,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
   const knownPrompt = isPrompt && latest?.id === id ? draft.pending?.values : undefined;
   const review = !!latest && reviewVersion === latest.id;
   const prompt = usePrompt(
-    isPrompt && stale && review && actual !== expected && !replay ? latest.id : undefined,
+    isPrompt && stale && review && actual !== expected && !replay ? latest : undefined,
   );
   const current: Fields | undefined = isPrompt
     ? (knownPrompt ??
@@ -493,7 +497,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
                             key === "repository_id" && value
                               ? (record?.repositories.find((r) => r.id === value)?.label ??
                                 "Repository unavailable")
-                              : fieldText(value);
+                              : fieldText(value, key);
                           return (
                             <div key={key} className={overlap ? "overlap" : ""}>
                               <dt>
@@ -780,7 +784,17 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
             {kind === "saved_filters" && (
               <>
                 {name}
-                <p className="hint">Save this search and its filters on both devices.</p>
+                {expected > 0 && modified.some(([key]) => key === "filters") && (
+                  <section className="view-criteria">
+                    <h3>Previously Saved</h3>
+                    <p>{filterSummary(draft.initial.filters as Filters).join("\n")}</p>
+                  </section>
+                )}
+                <section className="view-criteria">
+                  <h3>Filters to Save</h3>
+                  <p>{filterSummary(values.filters as Filters).join("\n")}</p>
+                </section>
+                <p className="hint">These filters sync across devices. Sort order stays local.</p>
               </>
             )}
           </fieldset>

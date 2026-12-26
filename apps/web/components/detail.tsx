@@ -24,6 +24,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Star,
   Trash2,
   X,
@@ -38,6 +39,9 @@ import {
   eventDay,
   eventLabel,
   handoff,
+  historyRows,
+  selectedPrompt,
+  matchesPrompt,
   mutation,
   privateDefaults,
   releaseURL,
@@ -56,6 +60,7 @@ import {
   Notice,
   Pending,
   Status,
+  TargetDate,
   opensDialog,
 } from "./ui";
 
@@ -75,7 +80,7 @@ export type DetailActions = {
   edit: (draft: Draft) => void;
   change: (write: Write, confirm?: Confirmation) => void;
   cancelCopy: () => void;
-  copy: (value: string | { promptId: string }, message: string) => Promise<boolean>;
+  copy: (value: string | Detail["prompts"][number], message: string) => Promise<boolean>;
   openHandoff: () => void;
   busy: boolean;
 };
@@ -195,7 +200,7 @@ function Block({ title, children, action }: { title: string; children: ReactNode
 
 function NoteView({ note, actions }: { note: Note; actions?: ReactNode }) {
   return (
-    <article className="entry">
+    <article className="entry" aria-label={[note.title ?? "Note", dateLabel(note.note_date)].join(" · ")}>
       <header>
         <div>
           {note.title && <h4>{note.title}</h4>}
@@ -264,6 +269,78 @@ function ReleaseView({
   );
 }
 
+function HistoryList<T extends Note | Detail["prompts"][number]>({
+  items,
+  render,
+  cancelCopy,
+}: {
+  items: T[];
+  render: (item: T) => ReactNode;
+  cancelCopy: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const prompts = "version" in items[0];
+  const filtered = historyRows(items, query);
+  const label = prompts ? "Search Prompt History" : "Search Notes";
+  const hint = prompts ? "Version, tool, date or summary" : "Title, text or date";
+  function update(value: string) {
+    cancelCopy();
+    setQuery(value);
+  }
+  function clear() {
+    update("");
+    input.current?.focus();
+  }
+  return (
+    <>
+      <div className="history-filter">
+        <div className="search">
+          <Search aria-hidden="true" />
+          <input
+            ref={input}
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={label}
+            placeholder={prompts ? "Find a version" : "Find a note"}
+            aria-describedby="history-help"
+            value={query}
+            onChange={(e) => update(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                clear();
+              }
+            }}
+          />
+          {!!query && <IconButton title="Clear History Search" icon={X} onClick={clear} />}
+        </div>
+        <div className="history-meta">
+          <small id="history-help">{hint}</small>
+          <small role="status">
+            {filtered.length} of {items.length}{" "}
+            {prompts
+              ? items.length === 1
+                ? "version"
+                : "versions"
+              : items.length === 1
+                ? "note"
+                : "notes"}
+          </small>
+        </div>
+      </div>
+      {filtered.length ? (
+        filtered.map(render)
+      ) : (
+        <p className="history-empty">
+          {prompts ? "No matching versions. Prompt text isn’t searched." : "No matching notes."}
+        </p>
+      )}
+    </>
+  );
+}
+
 function PromptView({
   meta,
   detail,
@@ -276,13 +353,13 @@ function PromptView({
   actions: DetailActions;
 }) {
   const [open, setOpen] = useState(false);
-  const prompt = usePrompt(open ? meta.id : undefined);
+  const prompt = usePrompt(open ? meta : undefined);
   const latest = detail.prompts[0]?.id === meta.id;
   return (
-    <article className="entry">
+    <article className="entry" aria-labelledby={"version-" + meta.id}>
       <header>
         <div>
-          <h4>
+          <h4 id={"version-" + meta.id}>
             Version {meta.version}
             {latest && (
               <span className="flag">
@@ -292,7 +369,15 @@ function PromptView({
           </h4>
           <small>{[eventDay(meta.created_at), meta.tool].filter(Boolean).join(" · ")}</small>
         </div>
-        <button className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button
+          className="quiet"
+          aria-expanded={open}
+          aria-describedby={"version-" + meta.id}
+          onClick={() => {
+            if (open) actions.cancelCopy();
+            setOpen(!open);
+          }}
+        >
           {open ? "Hide" : "View Text"}
         </button>
       </header>
@@ -307,7 +392,10 @@ function PromptView({
         ))}
       {(!compact || open) && (
         <div className="line wrap">
-          <button onClick={() => actions.copy(prompt.data?.body ?? { promptId: meta.id }, "Prompt copied")}>
+          <button
+            aria-describedby={"version-" + meta.id}
+            onClick={() => actions.copy(prompt.data?.body ?? meta, "Prompt copied")}
+          >
             <Copy /> Copy Prompt
           </button>
           {open && prompt.data && (
@@ -554,7 +642,7 @@ export function ProjectView(props: Props) {
           <small>{[p.kind, p.client].filter(Boolean).join(" · ")}</small>
           {p.target_date && (
             <small className="line tight">
-              <CalendarDays /> {dateLabel(p.target_date)}
+              <CalendarDays /> <TargetDate project={p} format="detail" />
             </small>
           )}
         </div>
@@ -564,7 +652,7 @@ export function ProjectView(props: Props) {
               <Clipboard /> Copy Handoff
             </button>
             {latest ? (
-              <button onClick={() => copy({ promptId: latest.id }, "Prompt copied")}>
+              <button onClick={() => copy(latest, "Prompt copied")}>
                 <Copy /> Copy Prompt
               </button>
             ) : (
@@ -665,17 +753,22 @@ export function ProjectView(props: Props) {
               {labels("IDEs", p.ides)}
               {labels("Stack", p.stack)}
               {labels("Platforms", p.platforms)}
-              {metadata("Repository Structure", p.structure)}
+              {p.structure !== "None" && metadata("Repository Structure", p.structure)}
             </dl>
-            {!p.ai_tools.length && !p.stack.length && !p.ides.length && (
-              <p>Tools, platforms and technologies are optional.</p>
-            )}
+            {p.structure === "None" &&
+              ![p.ai_tools, p.models, p.ides, p.stack, p.platforms].some((items) => items.length) && (
+                <p>Tools, platforms and technologies are optional.</p>
+              )}
           </Block>
         )}
         {tab === "Notes" && (
           <Block title="Note History" action={add("notes", "Add Note")}>
             {notes.length ? (
-              notes.map((n) => <NoteView key={n.id} note={n} actions={childActions("notes", n)} />)
+              <HistoryList
+                items={notes}
+                cancelCopy={props.cancelCopy}
+                render={(n) => <NoteView key={n.id} note={n} actions={childActions("notes", n)} />}
+              />
             ) : (
               <Empty
                 icon={FileText}
@@ -688,7 +781,11 @@ export function ProjectView(props: Props) {
         {tab === "Prompts" && (
           <Block title="Prompt History" action={add("prompt_versions", "New Version")}>
             {prompts.length ? (
-              prompts.map((v) => <PromptView key={v.id} meta={v} detail={detail} actions={props} />)
+              <HistoryList
+                items={prompts}
+                cancelCopy={props.cancelCopy}
+                render={(v) => <PromptView key={v.id} meta={v} detail={detail} actions={props} />}
+              />
             ) : (
               <p>Save your first master prompt to begin a version history.</p>
             )}
@@ -776,7 +873,7 @@ export function ProjectView(props: Props) {
   );
 }
 
-type HandoffAction = "close" | "notes" | "prompt" | "links" | { noteId: string };
+type HandoffAction = "close" | "notes" | "prompt" | "links" | { noteId: string } | { promptId: string };
 
 export function HandoffModal({
   detail,
@@ -814,9 +911,11 @@ export function HandoffModal({
     [],
   );
   const latest = detail.prompts[0];
-  const { data, isFetching, isError, refetch } = usePrompt(scope.prompt ? latest?.id : undefined);
-  const preview = custom ?? handoff(detail, scope, data?.body);
-  const lock = scope.prompt && (isFetching || isError || !data);
+  const selected = selectedPrompt(detail, scope);
+  const { data, isFetching, isError, refetch } = usePrompt(selected);
+  const preview = custom ?? handoff(detail, scope, data);
+  const failed = scope.prompt && (isError || !selected || (!!data && !matchesPrompt(detail, scope, data)));
+  const lock = scope.prompt && (isFetching || failed || !data);
   function change(action: HandoffAction, approved = false) {
     copyAttempt.current++;
     if (edited && !approved) {
@@ -828,7 +927,9 @@ export function HandoffModal({
       setDiscard(undefined);
       setCustom(null);
       setCopyState((state) => (state === "copying" ? state : undefined));
-      if (typeof action === "object") setScope({ ...scope, noteId: action.noteId });
+      if (typeof action === "object") setScope({ ...scope, ...action });
+      else if (action === "prompt")
+        setScope({ ...scope, prompt: !scope.prompt, promptId: scope.prompt ? undefined : scope.promptId });
       else if (action === "notes") setScope({ ...scope, notes: !scope.notes, noteId: undefined });
       else setScope({ ...scope, [action]: !scope[action] });
     }
@@ -871,16 +972,50 @@ export function HandoffModal({
             </select>
           </label>
         )}
-        {lock && !isError && (
+        {detail.prompts.length > 1 && (
+          <div className="handoff-version">
+            <label>
+              Prompt Version
+              <select
+                value={scope.promptId ?? latest.id}
+                onChange={(event) => {
+                  const promptId = event.target.value;
+                  if (scope.prompt) change({ promptId });
+                  else setScope({ ...scope, promptId });
+                }}
+              >
+                {detail.prompts.map((p, index) => (
+                  <option key={p.id} value={p.id}>
+                    {[
+                      "Version " + p.version + (index === 0 ? " (current)" : ""),
+                      eventDay(p.created_at),
+                      p.tool,
+                      p.summary,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!scope.prompt && <small>Check Prompt Text to include this version.</small>}
+          </div>
+        )}
+        {lock && !failed && (
           <p role="status" className="hint">
             Loading prompt text…
           </p>
         )}
-        {scope.prompt && isError && <Notice retry={() => void refetch()}>Couldn’t load the prompt.</Notice>}
+        {failed && (
+          <Notice retry={selected ? () => void refetch() : undefined}>
+            Couldn’t load this prompt version.
+          </Notice>
+        )}
         <label>
           Markdown Preview
           <textarea
             className="code"
+            key={JSON.stringify([scope.notes, scope.noteId, scope.links, scope.prompt, selected?.id])}
             rows={15}
             value={preview}
             readOnly={lock}

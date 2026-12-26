@@ -38,16 +38,18 @@ try {
     "sessions",
     "access",
     "daily",
+    "targets",
+    "views",
   ]) {
     if (process.exitCode) break;
     const { email, password, dispose } = await createTestAccount(config);
     created.push(dispose);
     accounts[name] = { email, password };
-    if (name === "daily" || name === "library") {
+    if (["daily", "targets", "views", "library"].includes(name)) {
       const auth = await request(config, "/auth/v1/token?grant_type=password", { email, password });
       try {
         const call = rpc(config, auth.access_token);
-        if (name === "daily") await seed(call);
+        if (name !== "library") await seed(call);
         else {
           for (let i = 1; i <= 41; i++)
             await call(

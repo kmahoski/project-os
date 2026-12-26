@@ -43,6 +43,7 @@ export const dimensions = {
   status: "Status",
   kind: "Kind",
   priority: "Priority",
+  target: "Target Date",
   client: "Client or Collection",
   categories: "Categories",
   tags: "Tags",
@@ -78,6 +79,43 @@ export function searchFilters(query: string, filters: Filters = {}): Filters {
   return next;
 }
 
+// A web view can contain explicit false flags and an empty search while a
+// native view omits them. The order of choices within a dimension is immaterial.
+export function sameFilters(left: Filters, right: Filters) {
+  const signature = (filters: Filters) =>
+    JSON.stringify(
+      Object.keys(filters)
+        .sort()
+        .flatMap((key) => {
+          const value = filters[key as keyof Filters];
+          if (!value || (Array.isArray(value) && !value.length)) return [];
+          return [[key, Array.isArray(value) ? [...value].sort() : value]];
+        }),
+    );
+  return signature(left) === signature(right);
+}
+
+export function filterSummary(filters: Filters) {
+  const area = filters.archived
+    ? filters.favorite
+      ? "Archived Favorites"
+      : "Archive"
+    : filters.favorite
+      ? "Favorites"
+      : "Projects";
+  const lines = [area];
+  if (filters.query) {
+    const label = multipleWords(filters.query) && !filters.words ? "Exact Phrase" : "Search";
+    lines.push(label + " · “" + filters.query + "”");
+  }
+  if (filters.deep) lines.push("Search Notes & Prompts");
+  for (const key of Object.keys(dimensions) as Dimension[]) {
+    const values = filters[key];
+    if (values?.length) lines.push(dimensions[key] + " · " + values.join(", "));
+  }
+  return lines;
+}
+
 export type WorkspaceOptions = {
   choices: Partial<Record<Dimension | "format", string[]>>;
   saved_filters: SavedFilter[];
@@ -88,6 +126,7 @@ export type WorkspaceOptions = {
 const defaults: Partial<Record<Dimension, readonly string[]>> = {
   status: work_status,
   priority: work_priority,
+  target: ["Open targets", "Overdue", "Today", "Next 7 days", "No target"],
   structure: repository_structure,
   visibility,
   repository_visibility: visibility,
@@ -141,11 +180,40 @@ export function suggestions(options: WorkspaceOptions | undefined, key: Dimensio
 export function toggleValue(filters: Filters, key: Dimension, value: string): Filters {
   const values = filters[key] ?? [];
   const remaining = values.filter((v) => v.toLowerCase() !== value.toLowerCase());
-  const next = remaining.length === values.length ? [...remaining, value] : remaining;
+  const adding = remaining.length === values.length;
+  // Narrowing "Open targets" to "Today" should immediately change the results.
+  // Leave disjoint windows available for combinations like Overdue + Today.
+  const next = adding
+    ? [
+        ...remaining.filter((other) => {
+          if (key !== "target" || value === "No target" || other === "No target") return true;
+          return (
+            value !== "Open targets" &&
+            other !== "Open targets" &&
+            (value === "Overdue" || other === "Overdue")
+          );
+        }),
+        value,
+      ]
+    : remaining;
   const result = { ...filters };
   if (next.length) result[key] = next;
   else delete result[key];
   return result;
+}
+
+// Relative dates belong only to the request and its cache key, never a saved view.
+export function hasRelativeTarget(filters: Filters) {
+  return filters.target?.some((value) => ["Today", "Overdue", "Next 7 days"].includes(value)) ?? false;
+}
+export function searchParameters(filters: Filters, day = today()) {
+  return hasRelativeTarget(filters) ? { ...filters, _today: day } : filters;
+}
+
+export function targetTiming(project: Pick<Project, "target_date" | "status">, day = today()) {
+  if (!project.target_date || ["Completed", "Cancelled"].includes(project.status)) return;
+  if (project.target_date < day) return "Overdue";
+  if (project.target_date === day) return "Today";
 }
 
 export type Summary = Project & {
@@ -171,6 +239,34 @@ export type Detail = {
   repositories: Repository[];
   releases: Release[];
 };
+type HistoryEntry = Note | Detail["prompts"][number];
+
+// Only the note text and prompt metadata already in the selected project may
+// participate. A previously viewed prompt must be just as private as a new one.
+export function historyRows<T extends HistoryEntry>(items: T[], query: string): T[] {
+  let input = query.normalize().trim().toLowerCase();
+  if (!input || !items.length) return items;
+  if ("version" in items[0]) input = input.replace(/\bversion\s+([0-9]+)\b/g, "v$1");
+  const terms = input.split(/\s+/);
+  return items.filter((item, index) => {
+    if ("note_date" in item) {
+      const text = [item.title, item.body, item.note_date, dateLabel(item.note_date)]
+        .join(" ")
+        .normalize()
+        .toLowerCase();
+      return terms.every((term) => text.includes(term));
+    }
+    const day = today(new Date(item.created_at));
+    const text = [item.summary, item.tool, "version", index === 0 ? "current" : "", day, dateLabel(day)]
+      .join(" ")
+      .normalize()
+      .toLowerCase();
+    return terms.every((term) =>
+      /^v[0-9]+$/.test(term) ? term === "v" + item.version : text.includes(term),
+    );
+  });
+}
+
 export type QueueItem = Release & {
   project_name: string;
   resolved_url: string | null;
@@ -370,7 +466,7 @@ export function publication(p: Summary) {
   return p.release_count ? "Retired" : "No releases";
 }
 
-export type Scope = { notes: boolean; prompt: boolean; links: boolean; noteId?: string };
+export type Scope = { notes: boolean; prompt: boolean; links: boolean; noteId?: string; promptId?: string };
 export const privateDefaults: Scope = { notes: false, prompt: false, links: false };
 // Default fields can themselves contain pasted links or local paths. Suppress
 // them and common credential forms even when the surrounding section is selected.
@@ -418,7 +514,39 @@ export function redact(text: string, links = false) {
       return path ? "[local path removed]" : "[credential removed]";
     });
 }
-export function handoff(detail: Detail, scope: Scope = privateDefaults, prompt?: string) {
+export function selectedPrompt(detail: Detail, scope: Scope) {
+  if (!scope.prompt) return;
+  return scope.promptId === undefined
+    ? detail.prompts[0]
+    : detail.prompts.find((p) => p.id === scope.promptId);
+}
+
+// A prompt body is usable only for the immutable version we requested.
+export function samePrompt(
+  expected: Detail["prompts"][number],
+  value?: PromptVersion,
+): value is PromptVersion {
+  return (
+    !!value &&
+    value.id === expected.id &&
+    value.version === expected.version &&
+    value.project_id === expected.project_id &&
+    value.owner_id === expected.owner_id &&
+    typeof value.body === "string"
+  );
+}
+
+export function matchesPrompt(detail: Detail, scope: Scope, value?: PromptVersion): value is PromptVersion {
+  const selected = selectedPrompt(detail, scope);
+  return (
+    !!selected &&
+    samePrompt(selected, value) &&
+    value.project_id === detail.project.id &&
+    value.owner_id === detail.project.owner_id
+  );
+}
+
+export function handoff(detail: Detail, scope: Scope = privateDefaults, prompt?: PromptVersion) {
   const p = detail.project;
   const sections = [
     "# " + p.name,
@@ -438,7 +566,10 @@ export function handoff(detail: Detail, scope: Scope = privateDefaults, prompt?:
           notes.map((n) => [n.note_date, n.title, n.body].filter(Boolean).join("\n")).join("\n\n"),
       );
   }
-  if (scope.prompt && prompt) sections.push("## Master Prompt\n" + prompt);
+  if (matchesPrompt(detail, scope, prompt)) {
+    const version = detail.prompts.length > 1 ? " · Version " + prompt.version : "";
+    sections.push("## Master Prompt" + version + "\n" + prompt.body);
+  }
   if (scope.links) {
     const links = [...detail.links, ...detail.repositories, ...detail.releases].filter((l) =>
       safeURL(l.url),

@@ -22,6 +22,8 @@ type Case =
   | "writing"
   | "sessions"
   | "access"
+  | "views"
+  | "targets"
   | "daily"
   | "clipboard"
   | "interrupt";
@@ -75,7 +77,7 @@ export async function signIn(page: Page, name: Case, path = "/") {
   }
   await button(page, "Sign In").click();
   await expect(top(page)).toBeVisible();
-  if (path === "/" && name !== "daily" && name !== "library")
+  if (path === "/" && name !== "daily" && name !== "views" && name !== "targets" && name !== "library")
     await expect(page.getByRole("heading", { name: "Start Your Workspace" })).toBeVisible();
   expect(prohibited.length, "No external requests on sign-in").toBe(0);
   return prohibited;
@@ -160,7 +162,7 @@ export async function exportAll(page: Page): Promise<Snapshot> {
 export async function fit(page: Page) {
   const errors = await page
     .locator(
-      "html, .shell, .panes, .library, .detail, .tabs, .toolbar, .project-heading, .modal, .modal-body, .search-row, .project-grid, .sidebar, .segments, .home, .schedule, .continue-project, .scheduled-release, .queue-row, .queue-controls, .option-row, .publishing, .auth, .settings, .filter-menu, .release-open",
+      "html, .shell, .panes, .library, .detail, .tabs, .toolbar, .project-heading, .modal, .modal-body, .search-row, .project-grid, .sidebar, .segments, .home, .schedule, .target-row, .history-filter, .continue-project, .scheduled-release, .queue-row, .queue-controls, .option-row, .publishing, .auth, .settings, .filter-menu, .release-open",
     )
     .evaluateAll((nodes) =>
       nodes

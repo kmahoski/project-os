@@ -68,20 +68,37 @@ struct PromptPreview: Identifiable {
     var showingJump = false
     private var editAfterJump: Draft?
     var queueFilters = QueueFilters()
+    var historyQuery = "" {
+        didSet {
+            if oldValue != historyQuery {
+                clearPromptRequest()
+            }
+        }
+    }
+
+    var searchingHistory: Bool {
+        guard let detail else { return false }
+        return (tab == .notes && !detail.notes.isEmpty) || (tab == .prompts && !detail.prompts.isEmpty)
+    }
+
     var searchLabel: String {
-        destination == .queue ? "Find Releases" : "Find Projects"
+        if searchingHistory {
+            return tab == .notes ? "Find Notes" : "Find Prompt Versions"
+        }
+        return destination == .queue ? "Find Releases" : "Find Projects"
     }
 
     var savedViewID: UUID?
     var savedView: SavedFilter? {
         guard let view = options.saved_filters.first(where: { $0.id == savedViewID }),
-              view.filters == filters else { return nil }
+              view.filters.sameCriteria(as: filters) else { return nil }
         return view
     }
 
     var tab = DetailTab.resume {
         didSet {
             if tab != oldValue {
+                historyQuery = ""
                 clearPromptRequest()
             }
         }
@@ -111,10 +128,17 @@ struct PromptPreview: Identifiable {
         let order: ProjectOrder
         let descending: Bool
         let offset: Int
+        let day: String?
     }
 
     private var requested: ListRequest {
-        ListRequest(filters: filters, order: order, descending: descending, offset: offset)
+        ListRequest(
+            filters: filters,
+            order: order,
+            descending: descending,
+            offset: offset,
+            day: filters.relativeTarget ? Day.string() : nil
+        )
     }
 
     private var loaded: ListRequest?
@@ -128,6 +152,7 @@ struct PromptPreview: Identifiable {
     var options = WorkspaceOptions()
     var recent: [Summary] = []
     var favorites: [Summary] = []
+    var targets: [Summary] = []
     var queue: [QueueItem] = []
     var detail: Detail?
     var loading = false
@@ -138,7 +163,7 @@ struct PromptPreview: Identifiable {
     var failure: String?
     var listFailure: String?
     enum Section: String {
-        case options = "workspace settings", releases, recent = "recent projects", favorites
+        case options = "workspace settings", releases, recent = "recent projects", favorites, targets = "project targets"
     }
 
     private(set) var unavailable = Set<Section>()
@@ -146,14 +171,18 @@ struct PromptPreview: Identifiable {
     var detailFailure: String?
     var refreshID = 0
     var focusSearch = 0
+    var focusHistory = 0
     var editing: Draft?
     var drafts: [Draft] = []
     var promptPreview: PromptPreview?
+    @ObservationIgnored private var promptTask: Task<Void, Never>?
     private(set) var pendingPrompt: PromptRequest?
     private(set) var failedPrompt: PromptRequest?
     private(set) var promptFailure: String?
 
     func clearPromptRequest() {
+        promptTask?.cancel()
+        promptTask = nil
         pendingPrompt = nil
         failedPrompt = nil
         promptFailure = nil
@@ -295,6 +324,7 @@ struct PromptPreview: Identifiable {
         page = ProjectPage(items: [], total: 0)
         recent = []
         favorites = []
+        targets = []
         queue = []
         detail = nil
         offset = 0
@@ -308,6 +338,8 @@ struct PromptPreview: Identifiable {
         editorChanged = false
         handoffChanged = false
         focusSearch = 0
+        historyQuery = ""
+        focusHistory = 0
         retry = nil
         status = nil
         failure = nil
@@ -339,8 +371,35 @@ struct PromptPreview: Identifiable {
         loadList()
     }
 
+    func refreshRelativeTargets() {
+        if isLibrary, filters.relativeTarget {
+            loadList()
+        }
+    }
+
+    func openTargets() {
+        order = .target
+        descending = false
+        navigate(.projects, saved: FilterSet(["target": .list(["Open targets"])]))
+    }
+
+    func canUpdateFilters(_ view: SavedFilter) -> Bool {
+        isLibrary && !filters.sameCriteria(as: view.filters) && !drafts.contains { $0.id == view.id }
+    }
+
+    func updateFilters(_ view: SavedFilter) {
+        guard canUpdateFilters(view) else { return }
+        var draft = Draft(view)
+        draft.values["filters"] = .object(filters.fields)
+        edit(draft)
+    }
+
     func openView(_ view: SavedFilter) {
         let saved = view.filters
+        if !saved["target"].isEmpty {
+            order = .target
+            descending = false
+        }
         navigate(saved[flag: "archived"] ? .archive : saved[flag: "favorite"] ? .favorites : .projects,
                  saved: saved, viewID: view.id)
     }
@@ -369,6 +428,10 @@ struct PromptPreview: Identifiable {
     }
 
     func search() {
+        if searchingHistory {
+            focusHistory += 1
+            return
+        }
         if !isLibrary && destination != .queue {
             navigate(.projects)
         }
@@ -508,11 +571,22 @@ struct PromptPreview: Identifiable {
             try await api.projects(FilterSet(["favorite": .bool(true)]), sort: "activity", descending: true,
                                    offset: 0, limit: 5)
         }
+        async let due = Self.read {
+            try await api.projects(FilterSet(["target": .list(["Open targets"])]), sort: "target",
+                                   descending: false, offset: 0, limit: 3)
+        }
         async let openDetail: Void = open(selected)
-        let (options, releases, recent, favorites, _) = await (loadOptions, loadQueue, active, starred, openDetail)
+        let (options, releases, recent, favorites, targets, _) = await (
+            loadOptions,
+            loadQueue,
+            active,
+            starred,
+            due,
+            openDetail
+        )
         await list?.value
         guard token == session, refresh == refreshID, !Task.isCancelled else { return }
-        updateSummary(options: options, releases: releases, recent: recent, favorites: favorites)
+        updateSummary(options: options, releases: releases, recent: recent, favorites: favorites, targets: targets)
         if manual, listFailure == nil, detailFailure == nil, refreshFailure == nil {
             if retry == nil {
                 failure = nil
@@ -530,7 +604,10 @@ struct PromptPreview: Identifiable {
 
     // One failed request must not roll back successful, independent reads.
     func updateSummary(options: Result<WorkspaceOptions, Error>, releases: Result<[QueueItem], Error>,
-                       recent: Result<ProjectPage, Error>, favorites: Result<ProjectPage, Error>)
+                       recent: Result<ProjectPage, Error>, favorites: Result<ProjectPage, Error>, targets: Result<
+                           ProjectPage,
+                           Error
+                       >)
     {
         var failed = [Section]()
         var firstError: Error?
@@ -548,6 +625,7 @@ struct PromptPreview: Identifiable {
         apply(releases, to: .releases) { queue = $0 }
         apply(recent, to: .recent) { self.recent = $0.items }
         apply(favorites, to: .favorites) { self.favorites = $0.items }
+        apply(targets, to: .targets) { self.targets = $0.items }
         unavailable = Set(failed)
         refreshFailure = firstError.map { error in
             "Couldn’t refresh " + failed.map(\.rawValue).joined(separator: ", ") + ". " +
@@ -616,6 +694,11 @@ struct PromptPreview: Identifiable {
                 drafts.removeAll { $0.id == id }
                 editing = nil
             }
+            if change.kind == .filters, isLibrary, case let .object(fields) = change.values["filters"],
+               filters.sameCriteria(as: FilterSet(fields))
+            {
+                savedViewID = id
+            }
             if change.kind == .projects && change.expected == 0 {
                 destination = .projects
                 savedViewID = nil
@@ -671,15 +754,29 @@ struct PromptPreview: Identifiable {
         return false
     }
 
-    func loadPrompt(_ info: PromptInfo, copyOnly: Bool) async {
+    // Register the request synchronously with the button press. A tab switch,
+    // editor or search change can cancel it even before its first suspension.
+    @discardableResult
+    func loadPrompt(_ info: PromptInfo, copyOnly: Bool) -> Task<Void, Never>? {
         guard let api, account != nil, !showingSheet,
-              detail?.prompts.contains(where: { $0.id == info.id }) == true else { return }
-        let request = PromptRequest(info: info, copyOnly: copyOnly)
+              detail?.prompts.contains(where: { $0.id == info.id }) == true else { return nil }
         clearPromptRequest()
+        let request = PromptRequest(info: info, copyOnly: copyOnly)
         pendingPrompt = request
+        let task = Task {
+            guard !Task.isCancelled, pendingPrompt?.id == request.id else { return }
+            await finishPrompt(request, using: api)
+        }
+        promptTask = task
+        return task
+    }
+
+    private func finishPrompt(_ request: PromptRequest, using api: any ProjectAPI) async {
+        let info = request.info
         defer {
             if pendingPrompt?.id == request.id {
                 pendingPrompt = nil
+                promptTask = nil
             }
         }
         do {
@@ -687,8 +784,11 @@ struct PromptPreview: Identifiable {
             // Another request, a different view, or signing out supersedes
             // this action. A late response must not replace the clipboard.
             guard pendingPrompt?.id == request.id, !Task.isCancelled, !showingSheet,
-                  value.id == info.id, value.project_id == selected else { return }
-            if copyOnly {
+                  let detail, detail.id == selected, detail.project.owner_id == account?.id else { return }
+            guard info.matches(value, in: detail) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            if request.copyOnly {
                 copy(value.body, message: "Prompt copied")
             } else {
                 promptPreview = PromptPreview(value: value)

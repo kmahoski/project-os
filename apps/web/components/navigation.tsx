@@ -8,6 +8,7 @@ import {
   Bookmark,
   Command,
   Ellipsis,
+  ListFilter,
   FolderKanban,
   Home,
   CornerDownLeft,
@@ -53,6 +54,7 @@ export type SidebarProps = {
   palette: () => void;
   saved: (item: SavedFilter) => void;
   rename: (item: SavedFilter) => void;
+  updateFilters: (item: SavedFilter) => (() => void) | undefined;
   remove: (item: SavedFilter) => void;
   drafts: { title: string; id: string }[];
   restore: (id: string) => void;
@@ -67,6 +69,7 @@ export function Sidebar({
   palette,
   saved,
   rename,
+  updateFilters,
   remove,
   drafts,
   restore,
@@ -115,43 +118,53 @@ export function Sidebar({
         {!!options?.saved_filters.length && (
           <nav aria-label="Saved Views">
             <h3>Saved Views</h3>
-            {options.saved_filters.map((s) => (
-              <div className="saved-view" key={s.id}>
-                <button
-                  onClick={() => saved(s)}
-                  aria-current={savedId === s.id ? "page" : undefined}
-                  title={s.name}
-                >
-                  <Bookmark />
-                  <span className="truncate">{s.name}</span>
-                </button>
-                <Popover.Root>
-                  <Popover.Trigger asChild>
-                    <IconButton title={"Options for " + s.name} icon={Ellipsis} />
-                  </Popover.Trigger>
-                  <Popover.Portal>
-                    <Popover.Content
-                      className="section-menu view-menu"
-                      sideOffset={6}
-                      align="start"
-                      collisionPadding={10}
-                      aria-label="Saved View Actions"
-                    >
-                      <Popover.Close asChild>
-                        <button {...opensDialog} onClick={() => rename(s)}>
-                          Rename View <Pencil />
-                        </button>
-                      </Popover.Close>
-                      <Popover.Close asChild>
-                        <button {...opensDialog} className="danger" onClick={() => remove(s)}>
-                          Remove View <Trash2 />
-                        </button>
-                      </Popover.Close>
-                    </Popover.Content>
-                  </Popover.Portal>
-                </Popover.Root>
-              </div>
-            ))}
+            {options.saved_filters.map((s) => {
+              const update = updateFilters(s);
+              return (
+                <div className="saved-view" key={s.id}>
+                  <button
+                    onClick={() => saved(s)}
+                    aria-current={savedId === s.id ? "page" : undefined}
+                    title={s.name}
+                  >
+                    <Bookmark />
+                    <span className="truncate">{s.name}</span>
+                  </button>
+                  <Popover.Root>
+                    <Popover.Trigger asChild>
+                      <IconButton title={"Options for " + s.name} icon={Ellipsis} />
+                    </Popover.Trigger>
+                    <Popover.Portal>
+                      <Popover.Content
+                        className="section-menu view-menu"
+                        sideOffset={6}
+                        align="start"
+                        collisionPadding={10}
+                        aria-label="Saved View Actions"
+                      >
+                        <Popover.Close asChild>
+                          <button {...opensDialog} onClick={() => rename(s)}>
+                            Rename View <Pencil />
+                          </button>
+                        </Popover.Close>
+                        {update && (
+                          <Popover.Close asChild>
+                            <button {...opensDialog} onClick={update}>
+                              Update Filters <ListFilter />
+                            </button>
+                          </Popover.Close>
+                        )}
+                        <Popover.Close asChild>
+                          <button {...opensDialog} className="danger" onClick={() => remove(s)}>
+                            Remove View <Trash2 />
+                          </button>
+                        </Popover.Close>
+                      </Popover.Content>
+                    </Popover.Portal>
+                  </Popover.Root>
+                </div>
+              );
+            })}
           </nav>
         )}
         {drafts.length > 0 && (

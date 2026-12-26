@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { check } from "./axe";
-import { button, detail, field, fit, modal, navigate, save, signIn, snap, tab } from "./flows";
+import { button, detail, exportAll, field, fit, modal, navigate, save, signIn, snap, tab } from "./flows";
 
 test("the library recovers its last page and keeps failed refreshes distinguishable from empty searches", async ({
   page,
@@ -59,6 +59,83 @@ test("the library recovers its last page and keeps failed refreshes distinguisha
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Reading 32");
   await expect(rows).toBeEnabled();
+  expect(external).toEqual([]);
+});
+
+test("project targets remain distinct from releases and saved windows follow the local day", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const external = await signIn(page, "targets");
+  const home = page.locator(".home");
+  const targets = home.locator(".target-row");
+  await expect(targets).toHaveCount(3);
+  await expect(targets.first()).toContainText("The Field Guide");
+  await expect(targets.first()).toContainText("Overdue");
+  await expect(targets.nth(1)).toContainText("Today");
+  const previousDay = await targets.first().locator("time").getAttribute("datetime");
+  await page.setViewportSize({ width: 390, height: 830 });
+  await targets.first().scrollIntoViewIfNeeded();
+  await fit(page);
+  await snap(page, "targets-home-phone");
+  await targets.first().click();
+  await expect(detail(page).locator(".project-heading")).toContainText("Overdue");
+  await button(detail(page), "Back").click();
+  await expect(targets.first()).toBeFocused();
+  await button(home, "View Targets").click();
+  const rows = page.locator(".project-row");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toContainText("The Field Guide");
+  await expect(field(page, "Sort by")).toHaveValue("target");
+  await button(page, "Sort Descending").click();
+  await expect(rows.first()).toContainText("Margin Notes");
+  await button(page, "Sort Ascending").click();
+  await expect(rows.last()).toContainText("Margin Notes");
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await fit(page);
+    if (width === 390 || width === 1440) await snap(page, "targets-" + width);
+  }
+  await check(page, "Open project targets");
+  await button(page, "Filters 1").click();
+  const menu = page.locator(".filter-menu");
+  await field(menu, "Find a filter").fill("target");
+  const originalChoices = await menu.locator("label").allTextContents();
+  // Keyboard focus should survive the change. WebKit does not focus a
+  // checkbox on pointer activation, so activate it with the keyboard.
+  const today = field(menu, "Today");
+  await today.focus();
+  await today.press("Space");
+  await expect(today).toBeChecked();
+  expect(await menu.locator("label").allTextContents()).toEqual(originalChoices);
+  await expect(today).toBeFocused();
+  await expect(field(menu, "Open targets")).not.toBeChecked();
+  await field(menu, "Overdue").check();
+  await expect(rows).toHaveCount(2);
+  await snap(page, "targets-menu");
+  await check(page, "Target filter choices");
+  await field(menu, "Overdue").uncheck();
+  await button(menu, "Done").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Retrieval Study");
+  await button(page, "Save View").click();
+  await field(modal(page), "View Name").fill("Due today");
+  await save(page);
+  const data = await exportAll(page);
+  const view = data.saved_filters.find((v) => v.name === "Due today");
+  expect(view?.filters).toMatchObject({ target: ["Today"] });
+  expect(view?.filters).not.toHaveProperty("_today");
+  await button(page, "Due today").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Retrieval Study");
+  await page.clock.setFixedTime(new Date(previousDay + "T12:00:00"));
+  await page.clock.fastForward(61_000);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("The Field Guide");
+  await expect(rows.first().locator("time.target-date")).toContainText("Today");
+  await page.clock.setFixedTime(new Date());
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(rows.first()).toContainText("Retrieval Study");
   expect(external).toEqual([]);
 });
 

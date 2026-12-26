@@ -186,6 +186,56 @@ begin
 end
 $$;
 
+-- Target windows use the requesting device's day, including across
+-- February and year boundaries. Keep only the window in saved views.
+do $$
+declare
+  opts jsonb := '{"query":"Deadline","_today":"2028-02-29"}';
+  bad jsonb;
+  res jsonb;
+begin
+  assert not project_data.valid_filters('[]') and not project_data.valid_filters('null');
+  assert project_data.valid_filters('{"target":["Overdue","Today"]}');
+  assert not project_data.valid_filters(opts);
+  assert not project_data.valid_filters('{"target":["Tomorrow"]}');
+  assert not project_data.valid_filters('{"target":[null]}');
+  for bad in select value from jsonb_array_elements('[
+    [],null,{"target":"Today"},{"target":["Overdue"]},{"target":["Today"],"_today":"2027-02-29"},
+    {"target":["Today"],"_today":"2028-2-29"},{"target":["Today"],"_today":null},
+    {"target":["Next 7 days"],"_today":"today"},{"target":["Unrecognized"]}]')
+  loop
+    begin
+      perform public.search_projects(bad);
+      raise exception 'invalid target query accepted';
+    exception when invalid_parameter_value then null; end;
+  end loop;
+  perform public.write_record('projects',gen_random_uuid(),null,0,
+    jsonb_build_object('name','Deadline '||item,'target_date',day,'status',state),gen_random_uuid())
+  from (values ('Old','2027-12-31','On Hold'),('A','2028-02-29','Draft'),('B','2028-02-29','Planned'),
+    ('End','2028-03-06','In Progress'),('Outside','2028-03-07','In Progress'),('Unknown',null,'Draft'),
+    ('Finished','2028-01-01','Completed'),('Inactive','2027-12-15','Cancelled')) d(item,day,state);
+  assert public.search_projects(opts||'{"target":["Overdue"]}')->>'total'='1';
+  assert public.search_projects(opts||'{"target":["Today"]}')->>'total'='2';
+  assert public.search_projects(opts||'{"target":["Next 7 days"]}')->>'total'='3';
+  assert public.search_projects(opts||'{"target":["Overdue","Next 7 days"]}')->>'total'='4';
+  assert public.search_projects(opts||'{"target":["No target"]}')->>'total'='1';
+  assert public.search_projects(opts||'{"target":["Today"],"_today":"2028-03-01"}')->>'total'='0';
+  assert public.search_projects(opts||'{"target":["Today"],"status":["Draft"]}')->>'total'='1';
+  res := public.search_projects('{"target":["Open targets"],"query":"Deadline"}','target',false,1,2);
+  assert res->>'total'='5' and res#>>'{items,0,name}'='Deadline A' and res#>>'{items,1,name}'='Deadline B';
+  res := public.search_projects(opts,'target',true);
+  assert res#>>'{items,0,name}'='Deadline Outside' and res#>>'{items,7,name}'='Deadline Unknown';
+  assert public.search_projects(opts,'target',false)#>>'{items,7,name}'='Deadline Unknown';
+  perform public.write_record('saved_filters',gen_random_uuid(),null,0,
+    '{"name":"Target week","filters":{"target":["Next 7 days"]}}',gen_random_uuid());
+  begin
+    perform public.write_record('saved_filters',gen_random_uuid(),null,0,
+      jsonb_build_object('name','Frozen','filters',opts||'{"target":["Today"]}'),gen_random_uuid());
+    raise exception 'stored the request clock';
+  exception when check_violation then null; end;
+end
+$$;
+
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}';
 do $$
 declare
@@ -203,6 +253,7 @@ begin
   assert public.project_detail(project) is null;
   assert not public.write_confirmed('ab000000-0000-4000-8000-000000000001', project);
   assert public.search_projects('{"deep":true}')->>'total'='0';
+  assert public.search_projects('{"target":["Open targets"]}')->>'total'='0';
   assert public.release_queue()='[]';
   assert public.workspace_options()->'choices'='{}';
   begin

@@ -101,7 +101,7 @@ struct MainWindow: View {
             if let message = model.promptFailure, let request = model.failedPrompt {
                 Banner(text: message, icon: "exclamationmark.triangle") {
                     Button("Retry") {
-                        Task { await model.loadPrompt(request.info, copyOnly: request.copyOnly) }
+                        model.loadPrompt(request.info, copyOnly: request.copyOnly)
                     }
                     Button("Dismiss", systemImage: "xmark") {
                         model.clearPromptRequest()
@@ -197,6 +197,9 @@ private struct WorkspaceSidebar: View {
                         .contextMenu {
                             Button("Open") { model.openView(view) }
                             Button("Rename…") { model.edit(Draft(view)) }
+                            if model.canUpdateFilters(view) {
+                                Button("Update Filters…") { model.updateFilters(view) }
+                            }
                             Button("Remove…", role: .destructive) { model.confirmRemoval(view) }
                         }
                     }

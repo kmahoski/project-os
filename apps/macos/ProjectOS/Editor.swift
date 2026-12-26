@@ -124,8 +124,19 @@ struct Editor: View {
                     if draft.capture {
                         datePicker("project_date", "Project Date")
                     } else {
-                        Text("This search and its filters will be available on both devices.")
-                            .foregroundStyle(.secondary)
+                        if case let .object(fields) = draft.values["filters"] {
+                            let updating = draft.expected > 0 && draft.changed["filters"] != nil
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    if updating, case let .object(saved) = draft.original["filters"] {
+                                        criteria("Previously Saved", fields: saved)
+                                    }
+                                    criteria("Filters to Save", fields: fields)
+                                }
+                            }.frame(height: updating ? 184 : 102)
+                        }
+                        Text("These filters sync across devices. Sort order stays local.")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
                 }.padding(22).disabled(model.saving)
             } else {
@@ -371,6 +382,16 @@ struct Editor: View {
         ), multiple: true)
     }
 
+    private func criteria(_ title: String, fields: Fields) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.callout.bold())
+            Text(verbatim: FilterSet(fields).summary).font(.callout).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
     private func fieldName(_ key: String) -> String {
         switch key {
         case "ides": "IDEs"
@@ -382,6 +403,9 @@ struct Editor: View {
     }
 
     private func comparisonValue(_ value: Value, key: String) -> String {
+        if key == "filters", case let .object(fields) = value {
+            return FilterSet(fields).summary
+        }
         if key == "repository_id", !value.text.isEmpty {
             return remote?.repositories.first { $0.id.uuidString == value.text }?.label ?? "Repository unavailable"
         }
@@ -515,7 +539,12 @@ struct Editor: View {
                 awaitingReview = info
                 guard reviewID == info.id else { return }
                 let prompt = try await service.prompt(info.id)
-                guard !Task.isCancelled, remote?.prompts.first?.id == info.id else { return }
+                guard !Task.isCancelled, let remote, remote.prompts.first?.id == info.id else { return }
+                guard remote.id == draft.projectID, remote.project.owner_id == model.account?.id,
+                      info.matches(prompt, in: remote)
+                else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
                 awaitingReview = nil
                 conflict = ServerValue(revision: prompt.version, fields: [
                     "body": .text(prompt.body), "summary": .optional(prompt.summary),
@@ -679,8 +708,31 @@ struct PlainEditor: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var binding: Binding<String>
+        // AppKit registers text operations against internal undo targets. Keep
+        // them separate from other controls and from this window's history.
+        let history = UndoManager()
+        weak var editor: NSTextView?
+
+        func undoManager(for _: NSTextView) -> UndoManager? {
+            history
+        }
+
         init(_ binding: Binding<String>) {
             self.binding = binding
+            super.init()
+            let changes: [Notification.Name] = [.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange]
+            for event in changes {
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(historyChanged(_:)), name: event, object: history
+                )
+            }
+        }
+
+        // Undo can change the AppKit storage without sending textDidChange.
+        // Save and Copy read the binding, so synchronize it before returning.
+        @objc private func historyChanged(_: Notification) {
+            guard let editor, !editor.string.utf8.elementsEqual(binding.wrappedValue.utf8) else { return }
+            binding.wrappedValue = editor.string
         }
 
         func textDidChange(_ notification: Notification) {
@@ -697,6 +749,7 @@ struct PlainEditor: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
         guard let editor = scroll.documentView as? NSTextView else { return scroll }
+        context.coordinator.editor = editor
         editor.delegate = context.coordinator
         editor.isRichText = false
         editor.importsGraphics = false
@@ -719,9 +772,10 @@ struct PlainEditor: NSViewRepresentable {
         guard let editor = view.documentView as? NSTextView else { return }
         editor.isEditable = context.environment.isEnabled
         guard !editor.string.utf8.elementsEqual(text.utf8) else { return }
+        editor.breakUndoCoalescing()
         editor.string = text
-        // A server reload or a new handoff scope must not be undone into a
-        // different document or restore context the user explicitly excluded.
-        editor.undoManager?.removeAllActions(withTarget: editor)
+        // Reloading or changing scope must drop both undo and redo, including
+        // entries registered against the text storage or AppKit helper objects.
+        context.coordinator.history.removeAllActions()
     }
 }

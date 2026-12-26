@@ -193,6 +193,39 @@
   justify-self: end;
   text-align: right;
 }
+.history-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin-bottom: 17px;
+}
+.history-filter .search input {
+  flex: 1;
+  min-width: 0;
+}
+.history-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+.history-filter .icon {
+  margin-right: -7px;
+}
+.history-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+}
+.history-meta small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.history-meta [role="status"] {
+  font-variant-numeric: tabular-nums;
+}
+.history-empty {
+  color: var(--muted);
+  padding: 12px 0;
+}
 .entry {
   display: flex;
   flex-direction: column;

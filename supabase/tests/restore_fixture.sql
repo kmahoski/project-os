@@ -19,7 +19,7 @@ declare
   repo uuid;
 begin
   p := public.write_record('projects',gen_random_uuid(),null,0,
-    '{"name":"Restore Study","status":"In Progress","project_date":"2024-02-29","stack":["C++"]}',gen_random_uuid());
+    '{"name":"Restore Study","status":"In Progress","project_date":"2024-02-29","target_date":"2028-02-29","stack":["C++"]}',gen_random_uuid());
   perform public.write_record('projects',gen_random_uuid(),null,0,
     '{"name":"Private Draft","archived":true}', gen_random_uuid());
   perform public.write_record('links',gen_random_uuid(),p,0,

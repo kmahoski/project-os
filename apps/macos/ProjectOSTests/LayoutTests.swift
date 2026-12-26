@@ -71,6 +71,44 @@ import XCTest
         XCTAssertFalse(model.showingJump)
     }
 
+    func testPreviewReloadCannotUndoIntoExcludedContext() throws {
+        var current = "With optional text"
+        let binding = Binding(get: { current }, set: { current = $0 })
+        let controller = NSHostingController(rootView: PlainEditor(text: binding, label: "Markdown Preview"))
+        let window = NSWindow(contentViewController: controller)
+        window.isReleasedWhenClosed = false
+        window.setContentSize(.init(width: 520, height: 340))
+        window.orderFront(nil)
+        defer { window.close() }
+        controller.view.layoutSubtreeIfNeeded()
+        let editor = try XCTUnwrap(descendant(NSTextView.self, in: controller.view))
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let undo = try XCTUnwrap(editor.undoManager)
+        XCTAssertFalse(undo === window.undoManager)
+        editor.insertText(" edited", replacementRange: NSRange(location: editor.string.utf16.count, length: 0))
+        editor.breakUndoCoalescing()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(current, "With optional text edited")
+        XCTAssertTrue(undo.canUndo)
+        undo.undo()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(editor.string, "With optional text")
+        XCTAssertEqual(current, "With optional text")
+        XCTAssertTrue(undo.canRedo)
+        undo.redo()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(editor.string, "With optional text edited")
+        XCTAssertEqual(current, "With optional text edited")
+
+        controller.rootView = PlainEditor(text: .constant("Public summary"), label: "Markdown Preview")
+        controller.view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertTrue(descendant(NSTextView.self, in: controller.view) === editor)
+        XCTAssertEqual(editor.string, "Public summary")
+        XCTAssertFalse(undo.canUndo, "Replacing a preview must clear its edit history")
+        XCTAssertFalse(undo.canRedo)
+    }
+
     func testSidebarSelectionIncludesSavedViews() throws {
         func settle(until condition: () -> Bool) {
             let deadline = Date(timeIntervalSinceNow: 2)
@@ -146,6 +184,7 @@ import XCTest
             "ready_count": 1,
             "planned_count": 0
         ]) { old, _ in old }
+        row["target_date"] = Day.string()
         let summary = try JSONDecoder().decode(Summary.self, from: JSONSerialization.data(withJSONObject: row))
         func demo(_ name: String, _ kind: String, _ next: String, favorite: Bool = false) throws -> Summary {
             var item = row
@@ -154,6 +193,9 @@ import XCTest
             item["kind"] = kind
             item["favorite"] = favorite
             item["next_action"] = next
+            let days = ["Book": -2, "Knowledge Base": 4, "Software": 7][kind]
+            item["target_date"] = days.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: .now) }
+                .map(Day.string)
             item["priority"] = "Normal"
             item["stack"] = kind == "Software" ? ["Next.js", "SwiftUI", "Supabase"] : []
             item["ready_count"] = 0
@@ -220,6 +262,21 @@ import XCTest
         model.expandedProject = true
         model.tab = .notes
         try await inspect(MainWindow(), model, size: wide, dark: false, title: "Reading")
+        model.historyQuery = "swift π"
+        try await inspect(
+            ProjectDetail(detail: detail),
+            model,
+            size: .init(width: 510, height: 520),
+            dark: false,
+            title: "Note History"
+        )
+        model.tab = .prompts
+        model.historyQuery = "ChatGPT v1"
+        try await inspect(ProjectDetail(detail: detail), model, size: .init(width: 362, height: 580),
+                          dark: true, title: "Prompt History")
+        model.historyQuery = "not found"
+        try await inspect(ProjectDetail(detail: detail), model, size: .init(width: 330, height: 560),
+                          dark: false, title: "No Matching Prompts")
         model.expandedProject = false
         model.tab = .resume
         row["name"] = "Research Review · " + String(repeating: "UnbrokenLongTitle", count: 14)
@@ -233,11 +290,42 @@ import XCTest
         try await inspect(MainWindow(), model, size: wide, dark: false, title: "Table")
         try await inspect(ProjectLibrary(), model, size: .init(width: 316, height: 530),
                           dark: false, title: "Split List")
+        model.targets = [book, summary, library]
+        model.openTargets()
+        let targets = [book, summary, library, app]
+        model.page = ProjectPage(items: targets, total: targets.count)
+        try await inspect(
+            ProjectLibrary(),
+            model,
+            size: .init(width: 1050, height: 560),
+            dark: false,
+            title: "Project Targets"
+        )
+        let saved = try XCTUnwrap(model.options.saved_filters.first)
+        model.filters["target"] = ["Overdue", "Today"]
+        model.filters.query = "Reading"
+        model.updateFilters(saved)
+        let update = try XCTUnwrap(model.editing)
+        try await inspect(
+            Editor(draft: update),
+            model,
+            size: .init(width: 442, height: 450),
+            dark: false,
+            title: "Update Filters"
+        )
+        model.discard(update)
         model.destination = .home
         model.recent = examples
         model.favorites = examples.filter(\.project.favorite)
         try await inspect(MainWindow(), model, size: compact, dark: false, title: "Home")
         try await inspect(MainWindow(), model, size: wide, dark: true, title: "Home Wide")
+        try await inspect(
+            ProjectLibrary(),
+            model,
+            size: .init(width: 1090, height: 640),
+            dark: true,
+            title: "Home Content"
+        )
         try await inspect(QuickOpen(), model, size: .init(width: 508, height: 416), dark: false, title: "Jump")
         model.destination = .queue
         model.selectedRelease = detail.releases.first?.id
@@ -260,6 +348,12 @@ import XCTest
         model.tab = .resume
         try await inspect(Editor(draft: Draft(detail.project, tab: .tools)), model,
                           size: .init(width: 566, height: 695), dark: true, title: "Tools")
+        let v2 = PromptInfo(id: UUID(), version: 2, summary: "Add a Swift example", tool: "Claude Code",
+                            created_at: detail.project.updated_at)
+        let history = Detail(project: detail.project, notes: detail.notes, prompts: [v2] + detail.prompts,
+                             links: detail.links, repositories: detail.repositories, releases: detail.releases)
+        try await inspect(HandoffSheet(detail: history), model, size: .init(width: 600, height: 540),
+                          dark: true, title: "Prompt Selection")
         try await inspect(HandoffSheet(detail: detail), model, size: .init(width: 600, height: 540),
                           dark: false, title: "Handoff")
         let note = MarkdownNote(bodyText: """
