@@ -162,6 +162,14 @@ export async function exportAll(page: Page): Promise<Snapshot> {
   return data;
 }
 
+export async function expectSelectHeight(menus: Locator, minimum: number, count = 1) {
+  await expect(menus).toHaveCount(count);
+  const heights = await menus.evaluateAll((nodes) =>
+    nodes.map((node) => (node instanceof HTMLSelectElement ? node.offsetHeight : 0)),
+  );
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(minimum);
+}
+
 export async function fit(page: Page) {
   const errors = await page
     .locator(

@@ -3,6 +3,7 @@ import { check } from "./axe";
 import {
   button,
   detail,
+  expectSelectHeight,
   exportAll,
   field,
   fit,
@@ -287,6 +288,7 @@ test("daily workspace · resume, jump across the library and edit the right rele
   for (const width of [320, 390, 615, 650, 900, 1101, 1440]) {
     await page.setViewportSize({ width, height: 820 });
     await fit(page);
+    await expectSelectHeight(page.locator(".queue-controls select"), width <= 480 ? 40 : 38, 3);
     if (width === 390) await snap(page, "publishing-phone");
   }
   await page.setViewportSize({ width: 320, height: 510 });

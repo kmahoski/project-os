@@ -651,6 +651,7 @@
 }
 select.borderless {
   width: auto;
+  height: max(32px, 2em);
   border: none;
   padding: 4px;
 }

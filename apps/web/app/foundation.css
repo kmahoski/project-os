@@ -118,6 +118,8 @@ textarea {
   line-height: 1.55;
 }
 select {
+  /* A native WebKit menu can ignore min-height. Leave room for one line and its padding. */
+  height: max(39px, 1.5em + 18px);
   cursor: pointer;
 }
 label,

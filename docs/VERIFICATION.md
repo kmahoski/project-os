@@ -4,6 +4,7 @@ Use the [local setup](SETUP.md) and synthetic identities only. Run commands from
 
 ## Review Checks
 
+- In WebKit at 390 pixels wide, check that the project sort menu and all three publishing filters are at least 40 pixels tall. Edit a project and check Status and Priority at phone and desktop widths. Each menu should retain its native picker.
 - Delay application scripts while opening sign-in and reloading **Settings**. The loading screen should contain no form or workspace actions. Once the scripts arrive, the first password visibility toggle and **Export JSON** click should both work. Disable JavaScript in a test browser context and check for instructions to enable it and reload.
 
 See [release readiness](RELEASE.md) for the archive rehearsal, live accessibility, second-Mac, daily-use and distribution checks. Run `node --test scripts/stack.test.mjs scripts/release.test.mjs` to check local stack isolation and the packaging rules.

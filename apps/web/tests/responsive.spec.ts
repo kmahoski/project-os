@@ -4,6 +4,7 @@ import {
   capture,
   detail,
   edit,
+  expectSelectHeight,
   field,
   fit,
   modal,
@@ -74,9 +75,11 @@ test("keyboard capture, dialogs, narrow navigation, long names and themes", asyn
   await field(page, "Search Projects").fill("Project");
   await expect(page.locator(".project-row")).toHaveCount(15);
   await expect(page.locator(".project-list")).toHaveAttribute("aria-busy", "false");
+  await expectSelectHeight(field(page, "Sort by"), 32);
   await snap(page, "desktop-list");
   await page.setViewportSize({ width: 390, height: 780 });
   await fit(page);
+  await expectSelectHeight(field(page, "Sort by"), 40);
   await snap(page, "phone-list");
   const pane = page.locator(".library");
   const item = page.locator(".project-row").filter({ hasText: "Project 01" });
@@ -131,6 +134,8 @@ test("keyboard capture, dialogs, narrow navigation, long names and themes", asyn
       await snap(page, "long-name-" + width);
       await edit(page);
       await fit(page);
+      const choices = modal(page).getByRole("combobox", { name: /^(Status|Priority)$/ });
+      await expectSelectHeight(choices, width <= 480 ? 40 : 38, 2);
       await snap(page, "editor-" + width);
       await button(modal(page), "Cancel").click();
     }
