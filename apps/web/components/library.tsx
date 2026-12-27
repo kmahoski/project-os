@@ -176,6 +176,14 @@ function FilterMenu({
           collisionPadding={12}
           align="end"
           aria-label="Filter Projects"
+          onCloseAutoFocus={(event) => {
+            // The popover restores focus after unmount. Let a newer focus
+            // decision stand, including a quick move to the remaining filter.
+            const active = document.activeElement;
+            if (active && active !== document.body && !(event.target as HTMLElement).contains(active)) {
+              event.preventDefault();
+            }
+          }}
           onOpenAutoFocus={(event) => {
             const field = (event.target as HTMLElement).querySelector<HTMLInputElement>(
               'input[type="search"]',
