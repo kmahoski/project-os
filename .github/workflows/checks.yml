@@ -37,6 +37,7 @@ jobs:
           pnpm install --frozen-lockfile
       - name: Check the web client
         run: |
+          node --test scripts/stack.test.mjs scripts/release.test.mjs
           pnpm format:check
           pnpm lint
           pnpm typecheck

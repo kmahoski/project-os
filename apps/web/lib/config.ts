@@ -1,10 +1,19 @@
 export function configuration() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key?.startsWith("sb_publishable_") || key.includes("replace_me")) return null;
+  // Keep these references static. Next.js substitutes both values in the browser bundle.
+  return publicConfiguration(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  );
+}
+
+export function publicConfiguration(url?: string, key?: string) {
+  if (!url || !key || !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(key) || key.includes("replace_me"))
+    return null;
+  if (!/^https?:\/\/[^@/?#\s\\]+\/?$/.test(url)) return null;
   try {
     const endpoint = new URL(url);
     if (
+      endpoint.hostname === "your-project.supabase.co" ||
       endpoint.username ||
       endpoint.password ||
       endpoint.pathname !== "/" ||

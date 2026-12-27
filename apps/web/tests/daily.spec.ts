@@ -28,8 +28,41 @@ test("the library recovers its last page and keeps failed refreshes distinguisha
     await fit(page);
     if (width === 320 || width === 390) await snap(page, "reading-list-" + width);
   }
-  await button(page, "Next Page").click();
+  // Changing pages should continue at the new first row. A slower response
+  // must not move focus back if the reader has moved to a different control.
+  const nextPage = button(page, "Next Page");
+  const sort = field(page, "Sort by");
+  await expect(sort).toHaveAccessibleDescription(/Page 1 of 2/);
+  let continuePage!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    continuePage = resolve;
+  });
+  await page.route(
+    "**/rpc/search_projects",
+    async (route) => {
+      await hold;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const loadingPage = page.waitForRequest("**/rpc/search_projects");
+  try {
+    await nextPage.press("Enter");
+    await loadingPage;
+    await expect(page.locator(".sort-controls .match-count")).toBeFocused();
+    await sort.focus();
+  } finally {
+    continuePage();
+  }
   await expect(rows).toHaveCount(1);
+  await expect(sort).toBeFocused();
+  await expect(sort).toHaveAccessibleDescription(/Page 2 of 2/);
+  await button(page, "Previous Page").press("Enter");
+  await expect(rows).toHaveCount(40);
+  await expect(rows.first()).toBeFocused();
+  await nextPage.press("Enter");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toBeFocused();
   await rows.click();
   await button(detail(page), "Archive Project").click();
   await button(modal(page), "Archive Project").click();

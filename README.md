@@ -93,7 +93,7 @@ With the local backend running, `pnpm test:smoke` exchanges a draft and Unicode 
 
 ## Privacy and Hosting
 
-Use your own Supabase project for real work. Follow [production operations](docs/PRODUCTION.md) to disable public signups, configure the web and Mac clients, apply migrations separately and rehearse recovery. The web export includes private text, archived records and prompt history. It is a reading copy. Keep independent encrypted backups.
+Use your own Supabase project for real work. Follow [production operations](docs/PRODUCTION.md) to disable public signups, configure the web and Mac clients, apply migrations separately and rehearse recovery. The web export includes private text, archived records and prompt history. You can [restore it to an empty workspace](docs/RECOVERY.md). Keep independent encrypted database backups. See [release readiness](docs/RELEASE.md) before distributing a Mac build.
 
 - [Recover an empty workspace from a JSON export](docs/RECOVERY.md)
 - [Architecture and data model](docs/ARCHITECTURE.md)

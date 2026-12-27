@@ -312,14 +312,28 @@ test("two editors keep their own drafts, merge deliberately and retry safely", a
 
   await edit(page);
   await action(page).fill("Keep working after reconnect");
-  await context.setOffline(true);
-  await expect(page.locator(".offline")).toBeVisible();
-  await button(modal(page), "Save").click();
-  await expect(button(modal(page), "Retry").last()).toBeVisible();
-  await expect(action(page)).toHaveValue("Keep working after reconnect");
-  await context.setOffline(false);
-  await expect(page.locator(".offline")).toHaveCount(0);
-  await expect(modal(page).locator(".notice")).toHaveCount(1);
+  // Going back online does not guarantee the refresh reached the server.
+  const refreshRoute = "**/rpc/project_detail";
+  await page.route(refreshRoute, (route) => route.abort("failed"));
+  try {
+    await context.setOffline(true);
+    await expect(page.locator(".offline")).toBeVisible();
+    await button(modal(page), "Save").click();
+    await expect(button(modal(page).locator("footer"), "Retry")).toBeVisible();
+    await expect(action(page)).toHaveValue("Keep working after reconnect");
+    await context.setOffline(false);
+    await expect(page.locator(".offline")).toHaveCount(0);
+    const failedCheck = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/rpc/project_detail"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await failedCheck;
+    await expect(page.locator(".rotating")).toHaveCount(0);
+    await expect(modal(page).locator(".notice")).toHaveCount(1);
+    await expect(modal(page).locator(".notice")).toContainText("Couldn’t check for newer edits.");
+    await expect(button(modal(page), "Retry")).toHaveCount(1);
+    await expect(button(modal(page).locator("footer"), "Retry")).toBeEnabled();
+  } finally {
+    await page.unroute(refreshRoute);
+  }
   await save(page, "Retry");
   await expect(detail(page)).toContainText("Keep working after reconnect");
 
@@ -415,9 +429,21 @@ test("editing after an interrupted create updates the same project and appends a
   await button(top(page), "New Project").click();
   const name = field(form, "Project Name");
   await name.fill("Temporary name");
-  await button(form, "Create Project").click();
-  await expect(form).toContainText("last save may have succeeded");
-  await name.fill("Revised name");
+  const refreshRoute = "**/rpc/project_detail";
+  await page.route(refreshRoute, (route) => route.abort("failed"));
+  try {
+    await button(form, "Create Project").click();
+    await expect(form).toContainText("Couldn’t check for newer edits.");
+    await expect(form).toContainText("last save may have succeeded");
+    await name.fill("Revised name");
+    // A changed request cannot be replayed against the first write receipt.
+    await expect(form.locator("footer .primary:visible")).toBeDisabled();
+    await expect(button(form.locator(".notice"), "Retry")).toBeVisible();
+    expect(writes).toHaveLength(1);
+  } finally {
+    await page.unroute(refreshRoute);
+  }
+  await button(form.locator(".notice"), "Retry").click();
   await expect(form.locator(".conflict")).toContainText("Temporary name");
   await button(form, "Merge Changes").click();
   await expect(name).toHaveValue("Revised name");

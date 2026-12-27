@@ -1,7 +1,7 @@
 "use client";
 import * as Popover from "@radix-ui/react-popover";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import {
   Flag,
   Pencil,
@@ -139,7 +139,12 @@ function QueueRow({
 
 const keys = Object.keys(dimensions) as Dimension[];
 type FilterProps = { filters: Filters; change: (filters: Filters) => void; options?: WorkspaceOptions };
-function FilterMenu({ filters, change, options }: FilterProps) {
+function FilterMenu({
+  filters,
+  change,
+  options,
+  trigger,
+}: FilterProps & { trigger: Ref<HTMLButtonElement> }) {
   const [search, setSearch] = useState("");
   const count = keys.reduce((n, k) => n + (filters[k]?.length ?? 0), 0);
   const term = search.trim().toLowerCase();
@@ -160,7 +165,7 @@ function FilterMenu({ filters, change, options }: FilterProps) {
       }}
     >
       <Popover.Trigger asChild>
-        <button className={hasValues ? "active-filter" : ""}>
+        <button ref={trigger} className={hasValues ? "active-filter" : ""}>
           <ListFilter /> Filters {count > 0 && <span className="filter-count">{count}</span>}
         </button>
       </Popover.Trigger>
@@ -298,6 +303,11 @@ export function Library({
   select,
 }: ProjectProps) {
   const [query, setQuery] = useState(filters.query ?? "");
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const resultCount = useRef<HTMLSpanElement>(null);
+  const firstRow = useRef<HTMLButtonElement>(null);
+  const requestedPage = useRef<number | null>(null);
+  const sortSummary = useId();
   useEffect(() => {
     const timeout = setTimeout(() => setQuery(filters.query ?? ""), 180);
     return () => clearTimeout(timeout);
@@ -344,6 +354,33 @@ export function Library({
     submitted.current = null;
     if (first && field === document.activeElement) select(first.id);
   }, [pending, first, select]);
+  // The footer disappears while the next page loads. Hold focus on the
+  // running count and continue to the first row only if the user stayed there.
+  function showPage(next: number) {
+    requestedPage.current = next;
+    resultCount.current?.focus({ preventScroll: true });
+    paginate(next);
+  }
+  useEffect(() => {
+    if (pending || requestedPage.current === null) return;
+    if (requestedPage.current === offset && document.activeElement === resultCount.current && !stranded) {
+      firstRow.current?.focus();
+    }
+    requestedPage.current = null;
+  }, [pending, offset, stranded]);
+
+  function removeFilter(button: HTMLButtonElement, next: Filters) {
+    const adjacent = [button.nextElementSibling, button.previousElementSibling].find(
+      (item): item is HTMLButtonElement =>
+        item instanceof HTMLButtonElement && item.hasAttribute("data-filter"),
+    );
+    (adjacent ?? filterTrigger.current)?.focus();
+    change(next);
+  }
+  function clearFilters() {
+    filterTrigger.current?.focus();
+    change({});
+  }
   const active = keys.filter((k) => filters[k]?.length);
   const hasChips = active.length > 0 || !!(filters.archived && filters.favorite);
   const narrowed = !!(
@@ -379,7 +416,7 @@ export function Library({
               }}
             />
           </label>
-          <FilterMenu filters={filters} options={options} change={change} />
+          <FilterMenu filters={filters} options={options} change={change} trigger={filterTrigger} />
           <button {...opensDialog} onClick={save} aria-label="Save View" title="Save View">
             <BookmarkPlus />
             <span className="expanded-label">Save View</span>
@@ -405,12 +442,34 @@ export function Library({
             </label>
           )}
           <div className="line tight ml-auto sort-controls">
-            <span className="match-count" role="status">
-              {pending ? "Searching…" : results.data && (total === 1 ? "1 project" : total + " projects")}
+            <span
+              className="match-count"
+              role="status"
+              aria-atomic="true"
+              ref={resultCount}
+              tabIndex={-1}
+              onBlur={() => {
+                requestedPage.current = null;
+              }}
+            >
+              {pending
+                ? "Searching…"
+                : results.data && (
+                    <>
+                      {total === 1 ? "1 project" : total + " projects"}
+                      <span className="sr-only" id={sortSummary}>
+                        {total > 40 && !stranded
+                          ? " Page " + (1 + Math.floor(offset / 40)) + " of " + Math.ceil(total / 40) + "."
+                          : ""}
+                        {" Sorted by " + sortChoices[sort] + ", " + (desc ? "descending." : "ascending.")}
+                      </span>
+                    </>
+                  )}
             </span>
             <select
               className="borderless"
               aria-label="Sort by"
+              aria-describedby={!pending && results.data ? sortSummary : undefined}
               value={sort}
               onChange={(e) => order(e.target.value as Sort, e.target.value === "target" ? false : desc)}
             >
@@ -422,27 +481,37 @@ export function Library({
             </select>
             <IconButton
               title={desc ? "Sort Ascending" : "Sort Descending"}
+              aria-describedby={!pending && results.data ? sortSummary : undefined}
               icon={desc ? ArrowDown : ArrowUp}
               onClick={() => order(sort, !desc)}
             />
           </div>
         </div>
         {hasChips && (
-          <div className="line wrap chips">
+          <div className="line wrap chips" role="group" aria-label="Active filters">
             {filters.archived && filters.favorite && (
-              <button onClick={() => change({ ...filters, favorite: false })}>
+              <button
+                data-filter
+                aria-label="Remove filter · Favorites"
+                onClick={(e) => removeFilter(e.currentTarget, { ...filters, favorite: false })}
+              >
                 Favorites <X />
               </button>
             )}
             {active.flatMap((key) =>
               filters[key]!.map((v) => (
-                <button key={key + v} onClick={() => change(toggleValue(filters, key, v))}>
+                <button
+                  key={key + v}
+                  data-filter
+                  aria-label={"Remove filter · " + dimensions[key] + " · " + v}
+                  onClick={(e) => removeFilter(e.currentTarget, toggleValue(filters, key, v))}
+                >
                   {dimensions[key]} · {v}
                   <X />
                 </button>
               )),
             )}
-            <button className="quiet" onClick={() => change({})}>
+            <button className="quiet" onClick={clearFilters}>
               Clear All
             </button>
           </div>
@@ -480,9 +549,9 @@ export function Library({
           }
           action={
             offset > 0 ? (
-              <button onClick={() => paginate(0)}>First Page</button>
+              <button onClick={() => showPage(0)}>First Page</button>
             ) : narrowed ? (
-              <button onClick={() => change({})}>Clear Filters</button>
+              <button onClick={clearFilters}>Clear Filters</button>
             ) : (
               !filters.archived &&
               !filters.favorite && (
@@ -525,6 +594,7 @@ export function Library({
             {columns.map((key) => (
               <button
                 key={key}
+                aria-describedby={key === sort && !pending ? sortSummary : undefined}
                 className={"col-" + key}
                 title={
                   key === sort
@@ -543,6 +613,7 @@ export function Library({
           {results.data.items.map((p) => (
             <button
               key={p.id}
+              ref={p === first ? firstRow : undefined}
               data-project={p.id}
               className="project-grid project-row"
               aria-pressed={p.id === selected}
@@ -606,13 +677,13 @@ export function Library({
               title="Previous Page"
               icon={ChevronLeft}
               disabled={pending || !offset}
-              onClick={() => paginate(offset - 40)}
+              onClick={() => showPage(offset - 40)}
             />
             <IconButton
               title="Next Page"
               icon={ChevronRight}
               disabled={pending || offset + 40 >= total}
-              onClick={() => paginate(offset + 40)}
+              onClick={() => showPage(offset + 40)}
             />
           </footer>
         </div>

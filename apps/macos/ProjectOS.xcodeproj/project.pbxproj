@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0E797E6CD07B6605DAC4B31B /* Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E9BF9DE16B689E68D89299 /* Editing.swift */; };
 		0EB0C9384EAD8B4085928AF9 /* LocalSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E821DAC2F2BE0EB64B3D38DC /* LocalSessionTests.swift */; };
+		1796005665D3E2DBD9CA6765 /* AccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E9672BDB8387CBFC4604EA /* AccessibilityTests.swift */; };
 		202AF08F611DFF06736B3843 /* Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F8199290B2D63C271B126D /* Recovery.swift */; };
 		2564F6D6D007131A1F145AFC /* ProjectDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11623DFA574BE1E1DCD5E8D /* ProjectDetail.swift */; };
 		2AEC7E92B0F61E9852E55333 /* Database.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6608DFE315BD57018D7CD2 /* Database.swift */; };
@@ -57,6 +58,7 @@
 		8793F4ADA4E2D5BF73EB2C8D /* ProjectAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectAPI.swift; sourceTree = "<group>"; };
 		919B0599E107E2A2D203EC53 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		A3A5BB281E7692E7A182B52C /* ProjectOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ProjectOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A4E9672BDB8387CBFC4604EA /* AccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityTests.swift; sourceTree = "<group>"; };
 		A8C3ED27A246336F10B1166B /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		A9134560609EB9A63B32D928 /* SharedDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedDraftTests.swift; sourceTree = "<group>"; };
 		B80A224F487F4DA581842909 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
@@ -90,6 +92,7 @@
 		63976262845A3C446A3C3DBE /* ProjectOSTests */ = {
 			isa = PBXGroup;
 			children = (
+				A4E9672BDB8387CBFC4604EA /* AccessibilityTests.swift */,
 				FA8DEE50CDF6A64E2D1BD60A /* DomainTests.swift */,
 				49656F9AB9BCBC42EFA55FC1 /* LayoutTests.swift */,
 				E821DAC2F2BE0EB64B3D38DC /* LocalSessionTests.swift */,
@@ -188,6 +191,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E483F7048135F39BE0196232 /* Build configuration list for PBXNativeTarget "ProjectOS" */;
 			buildPhases = (
+				E81B9B68264C4B7983664046 /* Validate client settings */,
 				D24E857BC829EEBEC9E9A8DD /* Sources */,
 				B623E25409D1AD044712783D /* Resources */,
 				CE8DFA5128CFB6F783611B9F /* Frameworks */,
@@ -263,6 +267,30 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		E81B9B68264C4B7983664046 /* Validate client settings */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../../scripts/check-client-settings.sh",
+			);
+			name = "Validate client settings";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/bash \"$SCRIPT_INPUT_FILE_0\"";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		D24E857BC829EEBEC9E9A8DD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -293,6 +321,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1796005665D3E2DBD9CA6765 /* AccessibilityTests.swift in Sources */,
 				47D100EE4D217E9AEDFC25F0 /* DomainTests.swift in Sources */,
 				F1DFC31373374DA39019B701 /* LayoutTests.swift in Sources */,
 				0EB0C9384EAD8B4085928AF9 /* LocalSessionTests.swift in Sources */,
@@ -577,6 +606,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.kmahoski.ProjectOS.testhost;
+				PRODUCT_MODULE_NAME = ProjectOS;
 				PRODUCT_NAME = ProjectOS;
 				PROJECT_OS_DISPLAY_NAME = "Project OS Tests";
 				SDKROOT = macosx;
@@ -599,6 +629,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.kmahoski.ProjectOS.local;
+				PRODUCT_MODULE_NAME = ProjectOS;
 				PRODUCT_NAME = ProjectOS;
 				PROJECT_OS_DISPLAY_NAME = "Project OS";
 				SDKROOT = macosx;
@@ -621,7 +652,8 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.kmahoski.ProjectOS;
-				PRODUCT_NAME = ProjectOS;
+				PRODUCT_MODULE_NAME = ProjectOS;
+				PRODUCT_NAME = "$(PROJECT_OS_DISPLAY_NAME)";
 				PROJECT_OS_DISPLAY_NAME = "Project OS";
 				SDKROOT = macosx;
 			};

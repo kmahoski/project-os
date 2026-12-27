@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { validateWebBuild } from "./build-config";
+
+// NEXT_PUBLIC_* values are written to static assets before any route runs.
+validateWebBuild(process.env);
 
 const config: NextConfig = {
   poweredByHeader: false,

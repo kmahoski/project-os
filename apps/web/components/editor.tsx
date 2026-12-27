@@ -137,7 +137,11 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
     (!isPrompt && expected > 0 && !modified.length);
   const removed =
     stale && !replay && !detail.isFetching && !detail.isError && canRecover(draft, record, options);
-  const showError = !!error && !stale && !missingRepository;
+  // When the response and the background read both fail, retrying the
+  // identical request is safe. Editing changes the request ID and requires
+  // a successful refresh before the next write.
+  const uncertainSave = replay && (stale || detail.isError);
+  const showError = !!error && !stale && !missingRepository && !uncertainSave;
   const reviewLabel = replay
     ? undefined
     : stale
@@ -433,10 +437,10 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
             previousControl.current = event.target;
           }}
         >
-          {stale && replay && (
+          {uncertainSave && (
             <Notice>
-              There’s a newer version. Your last save may have succeeded. Retry to confirm it without
-              duplicating your work.
+              {stale ? "There’s a newer version." : "Couldn’t check for newer edits."} Your last save may
+              have succeeded. Retry to confirm it without duplicating your work.
             </Notice>
           )}
           {removed && (
@@ -561,7 +565,7 @@ export function Editor({ draft, options, update, close, commit }: EditorProps) {
               )}
             </div>
           )}
-          {detail.isError && (
+          {detail.isError && !replay && (
             <Notice retry={() => void detail.refetch()}>Couldn’t check for newer edits.</Notice>
           )}
           {review && prompt.isError && stale && (

@@ -36,6 +36,13 @@ targets:
     platform: macOS
     sources:
       - path: ProjectOS
+    preBuildScripts:
+      - name: Validate client settings
+        script: /bin/bash "$SCRIPT_INPUT_FILE_0"
+        inputFiles:
+          - "$(SRCROOT)/../../scripts/check-client-settings.sh"
+        showEnvVars: false
+        basedOnDependencyAnalysis: false
     configFiles:
       Debug: Config/Debug.xcconfig
       Testing: Config/Debug.xcconfig
@@ -44,6 +51,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.kmahoski.ProjectOS
         PRODUCT_NAME: ProjectOS
+        PRODUCT_MODULE_NAME: ProjectOS
         PROJECT_OS_DISPLAY_NAME: Project OS
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: YES
@@ -52,6 +60,8 @@ targets:
         INFOPLIST_FILE: Config/Info.plist
         GENERATE_INFOPLIST_FILE: NO
       configs:
+        Release:
+          PRODUCT_NAME: "$(PROJECT_OS_DISPLAY_NAME)"
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: io.github.kmahoski.ProjectOS.local
         Testing:

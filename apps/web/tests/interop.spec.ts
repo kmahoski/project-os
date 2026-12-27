@@ -21,7 +21,7 @@ import second from "../../../contracts/prompt-v2.json";
 // Run the browser at UTC+14, independently of the Mac's time zone.
 test.use({ timezoneId: "Pacific/Kiritimati" });
 
-function nativeEdit(id: string, day: string) {
+function nativeLaunch(id: string, day: string, reopenFolder: boolean) {
   const { email, password } = credentials("smoke");
   execFileSync(
     "bash",
@@ -33,6 +33,7 @@ function nativeEdit(id: string, day: string) {
       env: {
         ...process.env,
         TEST_RUNNER_PROJECT_OS_DRAFT: id,
+        TEST_RUNNER_PROJECT_OS_REOPEN_FOLDER: reopenFolder ? "1" : "0",
         TEST_RUNNER_PROJECT_OS_DAY: day,
         TEST_RUNNER_PROJECT_OS_FIXTURE_EMAIL: email,
         TEST_RUNNER_PROJECT_OS_FIXTURE_PASSWORD: password,
@@ -50,7 +51,8 @@ function nativeEdit(id: string, day: string) {
 }
 
 test("@smoke · a web draft and two Unicode prompts travel through the native app", async ({ page }) => {
-  test.setTimeout(420_000);
+  // Two separate Xcode invocations can each take five minutes on a cold runner.
+  test.setTimeout(720_000);
   const external = await signIn(page, "smoke");
   await expect(page.getByText("Start Your Workspace")).toBeVisible();
   const { id, day } = await capture(page, "  Crosswind Notebook  ");
@@ -78,7 +80,16 @@ test("@smoke · a web draft and two Unicode prompts travel through the native ap
   await save(page, "Save Version 1");
   await expect(view.getByText(/Version 1/)).toBeVisible();
 
-  nativeEdit(id, day);
+  nativeLaunch(id, day, false);
+  try {
+    const portable = await exportAll(page);
+    expect(portable.projects.map((p) => p.id)).toEqual([id]);
+    expect(/LocalFolderFixture-|bookmark|file:\/\/|\/Users\//i.test(JSON.stringify(portable))).toBe(false);
+  } finally {
+    nativeLaunch(id, day, true);
+  }
+  await page.goBack();
+  await expect(view).toBeVisible();
   await button(top(page), "Refresh").click();
   await expect(view).toContainText("Compare the first two readings.");
   await expect(view).toContainText("Ready for review.");

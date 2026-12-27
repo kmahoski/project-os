@@ -21,8 +21,8 @@ export default async function Page({ params }: { params: Promise<{ route?: strin
         <section className="auth">
           <h1>Connect Project OS</h1>
           <p>
-            Set the Supabase URL and publishable key in the web environment. Restart the server after making
-            changes.
+            Set the Supabase URL and publishable key together. Restart the development server or rebuild the
+            production app to apply changes.
           </p>
         </section>
       </main>

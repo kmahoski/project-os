@@ -307,7 +307,9 @@ struct Editor: View {
                 datePicker("project_date", "Project Date")
                 datePicker("target_date", "Target Date", optional: true)
             }
-            Section("Description") { TextEditor(text: field("description")).frame(minHeight: 76) }
+            Section("Description") {
+                TextEditor(text: field("description")).accessibilityLabel("Description").frame(minHeight: 76)
+            }
         case .organization:
             Section {
                 suggestion("kind", "Kind")
@@ -356,10 +358,13 @@ struct Editor: View {
                 Text(title)
                 Spacer()
                 Button("Add Date") { draft.values[key] = .text(Day.string()) }
+                    .accessibilityLabel("Add " + title)
             } else {
                 DatePicker(title, selection: selected, displayedComponents: .date)
+                    .accessibilityLabel(title)
                 if optional {
                     Button("Clear Date", systemImage: "xmark.circle") { draft.values[key] = .null }
+                        .accessibilityLabel("Clear " + title)
                         .labelStyle(.iconOnly).buttonStyle(.borderless)
                 }
             }

@@ -61,7 +61,25 @@ test("accessible workspace, editors, menus and a compact dark layout", async ({ 
   await button(page, "Filters").click();
   await expect(field(page, "Find a filter")).toBeFocused();
   await check(page, "Filters");
-  await button(page, "Done").click();
+  const menu = page.locator(".filter-menu");
+  await field(menu, "Today").check();
+  await field(menu, "Overdue").check();
+  await button(menu, "Done").click();
+  const chips = page.getByRole("group", { name: "Active filters" });
+  const today = button(chips, "Remove filter · Target Date · Today");
+  await today.focus();
+  await today.press("Enter");
+  const other = button(chips, "Remove filter · Target Date · Overdue");
+  await expect(other).toBeFocused();
+  await other.press("Space");
+  await expect(button(page, "Filters")).toBeFocused();
+  const sort = field(page, "Sort by");
+  await expect(sort).toHaveAccessibleDescription("Sorted by Activity, descending.");
+  await sort.selectOption("target");
+  await expect(sort).toHaveAccessibleDescription("Sorted by Target Date, ascending.");
+  await expect(button(page, "Sort Descending")).toHaveAccessibleDescription(
+    "Sorted by Target Date, ascending.",
+  );
   await navigate(page, "Settings");
   await button(page, "Dark").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

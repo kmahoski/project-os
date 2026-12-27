@@ -12,6 +12,8 @@ See [the changelog](CHANGELOG.md) for target dates, saved views, search, handoff
 
 ## Ongoing release checks
 
+Run the [release rehearsal and acceptance checks](docs/RELEASE.md) before distribution. Record daily-use feedback and any data loss or navigation issues privately.
+
 - Review VoiceOver navigation through the Mac table, split view and sheets.
 - Test folder isolation on a second physical Mac using the same development account.
 - Exercise the installation guide on additional clean development machines.

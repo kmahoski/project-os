@@ -354,6 +354,7 @@ private struct ProjectList: View {
                     }
                     TextField("Search Projects", text: query, prompt: Text("Search")).textFieldStyle(.plain)
                         .focused($searching)
+                        .accessibilityLabel("Search Projects")
                         .accessibilityIdentifier("ProjectSearch")
                         .onSubmit { Task { await model.openFirstMatch() } }
                         .onExitCommand {
@@ -484,6 +485,7 @@ private struct FiltersPopover: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Filter Projects").font(.headline)
             TextField("Find a filter", text: $term).textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Find a filter")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 7) {
                     let visible = groups
@@ -566,6 +568,7 @@ private struct PublishingQueue: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search Releases", text: $model.queueFilters.query, prompt: Text("Find releases"))
                         .textFieldStyle(.plain).focused($searching)
+                        .accessibilityLabel("Search Releases")
                         .help("Find a release by project, title, format, version, channel, state or visibility")
                         .onSubmit {
                             if let item = items.first {

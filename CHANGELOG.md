@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show one Retry action if a web save and its follow-up check both fail. An unchanged draft can retry safely. Editing the draft requires a successful check for newer changes.
+- Keep keyboard focus when removing web filters or changing pages. Screen readers can identify the result count and sort order, both Mac search fields and each date action.
+- Check client settings before building. The Mac Release app uses its display name as the filename. See [release readiness](docs/RELEASE.md) for a local archive rehearsal and checks on a signed export.
+
 - Apply migration 009 before updating. In web or Mac Settings, preview a version 1 JSON export and recover an empty account. Review counts before confirming. Recovery assigns new IDs, reconnects records, preserves prompt versions and lets you retry an interrupted confirmation safely. [Read the recovery guide](docs/RECOVERY.md).
 
 ## 0.3.0 · 2026-12-27

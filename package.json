@@ -26,6 +26,8 @@
     "mac:generate": "xcodegen generate --spec apps/macos/project.yml",
     "mac:build": "bash scripts/mac.sh build",
     "mac:release:check": "bash scripts/mac.sh release-check -quiet",
+    "mac:rehearse": "node scripts/mac-package.mjs rehearse",
+    "mac:distribution:check": "node scripts/mac-package.mjs distribution",
     "mac:test": "node scripts/test-mac.mjs",
     "mac:review": "node scripts/test-mac.mjs --review",
     "test:smoke": "node scripts/e2e.mjs --grep @smoke",

@@ -38,6 +38,8 @@ Import the repository with **Root Directory** set to `apps/web` and the **Next.j
 
 ## Mac Release
 
+Follow [release readiness](RELEASE.md) for the offline archive rehearsal, acceptance checks and signed export validation. Both clients support an unconfigured source build. Provide a complete origin and publishable key together for a connected build. Keep privileged credentials out of all public variables. Never build a Release archive with a local endpoint.
+
 Copy `apps/macos/Config/Release.example.xcconfig` to `apps/macos/Config/Release.local.xcconfig`, which is ignored. Set it to the **same** hosted project as production web.
 
 ```xcconfig
@@ -45,7 +47,7 @@ SUPABASE_URL = https:/$()/your-project.supabase.co
 SUPABASE_PUBLISHABLE_KEY = sb_publishable_replace_me
 ```
 
-Open `apps/macos/ProjectOS.xcodeproj`, choose the shared **ProjectOS** scheme and configure a stable team and signing identity in Signing & Capabilities. Retain the app sandbox, outgoing network client, selected-folder read access, app-scoped bookmarks and hardened runtime. Use a bundle identifier controlled by your team. Keep Debug and Release identifiers distinct. Changing an identifier, endpoint or signing requirement can affect Keychain and bookmark access.
+Choose the shared **ProjectOS** scheme in `apps/macos/ProjectOS.xcodeproj` and verify the team and signing identity in Signing & Capabilities. Keep permanent project changes in the XcodeGen spec. Retain the app sandbox, outgoing network client, selected-folder read access, app-scoped bookmarks and hardened runtime. Use a bundle identifier controlled by your team. Keep Debug and Release identifiers distinct. Changing an identifier, endpoint or signing requirement can affect Keychain and bookmark access.
 
 Use **Product → Archive** with Release after verifying the target environment. Use the distribution and notarization path for your signing program. This project does not upload or distribute builds. Check the installed application with the one production owner and a harmless record. Refresh it in both clients. Check that a fresh Mac has no local association until a folder is chosen. A local unsigned Release compilation only tests compilation and resource assembly.
 
@@ -82,4 +84,4 @@ The following example uses the pinned CLI's explicit target syntax. Set `BACKUP_
 
 - To recover, freeze writes, preserve the incident state and choose a known-good backup or recovery point. Prefer restoring to a fresh isolated target. Verify checksums, compatible extensions and database version. Follow the provider procedure to restore roles, schema, data and migration history in order. Do not restore on top of your only copy. Reapply Auth and Data API settings. Review grants and RLS before permitting client access.
 - Compare user IDs and record counts including archived projects, prompt versions and saved views. Verify representative timestamps, exact Unicode, release references, receipt replay and denied cross-owner reads. Verify both clients before switching endpoints. Preserve the previous environment for rollback. A changed origin requires sign-in and local relinking.
-- `pnpm test:restore` rehearses a logical dump and restore with synthetic data and PostgreSQL claim helpers in a disposable cluster. The hosted recovery path must be rehearsed separately. Web Settings → Export JSON provides a private versioned reading copy of shared records. It excludes Auth, local associations and request receipts. There is no automatic JSON import.
+- `pnpm test:restore` rehearses a logical dump and restore with synthetic data and PostgreSQL claim helpers in a disposable cluster. The hosted recovery path must be rehearsed separately. Web Settings → Export JSON creates a private file for [restoring shared records to an empty workspace](RECOVERY.md). A portable restore assigns new IDs. It excludes Auth, local associations and request receipts.
