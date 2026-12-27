@@ -14,6 +14,7 @@ export function publicConfiguration(url?: string, key?: string) {
     const endpoint = new URL(url);
     if (
       endpoint.hostname === "your-project.supabase.co" ||
+      endpoint.port === "0" ||
       endpoint.username ||
       endpoint.password ||
       endpoint.pathname !== "/" ||

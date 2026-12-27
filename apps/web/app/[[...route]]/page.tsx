@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { configuration } from "@/lib/config";
 import type { Database } from "@/lib/database";
 import { PageTitle } from "@/components/page-title";
+import { ClientStart } from "@/components/client-start";
 import { Login } from "@/components/login";
 import { Workspace } from "@/components/workspace";
 import { parseRoute } from "@/lib/domain";
@@ -35,13 +36,20 @@ export default async function Page({ params }: { params: Promise<{ route?: strin
   });
   // The request proxy persists any refreshed tokens. Validate again at render.
   const { data, error } = await client.auth.getClaims();
-  if (error || !data?.claims.sub || data.claims.is_anonymous) return <Login />;
+  if (error || !data?.claims.sub || data.claims.is_anonymous)
+    return (
+      <ClientStart>
+        <Login />
+      </ClientStart>
+    );
   return (
-    <Workspace
-      key={data.claims.sub}
-      owner={data.claims.sub}
-      email={data.claims.email ?? ""}
-      initial={route}
-    />
+    <ClientStart>
+      <Workspace
+        key={data.claims.sub}
+        owner={data.claims.sub}
+        email={data.claims.email ?? ""}
+        initial={route}
+      />
+    </ClientStart>
   );
 }

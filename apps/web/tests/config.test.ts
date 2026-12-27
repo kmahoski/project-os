@@ -34,6 +34,8 @@ test("Reject invalid public build inputs without echoing a value", () => {
       url + "#fragment",
       "https://user:" + marker + "@workspace.example.test",
       "https://user@workspace.example.test",
+      "http://127.0.0.1:0",
+      "https://workspace.example.test:00000",
       "https://workspace.example.test:99999",
       url + "/..",
       " " + url,

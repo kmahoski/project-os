@@ -23,6 +23,7 @@ type Case =
   | "responsive"
   | "writing"
   | "sessions"
+  | "startup"
   | "access"
   | "views"
   | "targets"

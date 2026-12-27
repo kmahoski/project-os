@@ -16,6 +16,11 @@
   border-radius: 16px;
   box-shadow: 0 4px 24px #15204408;
 }
+@media (scripting: none) {
+  .startup [role="status"] {
+    display: none;
+  }
+}
 .auth .brand {
   margin-bottom: 12px;
 }

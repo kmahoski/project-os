@@ -37,6 +37,7 @@ try {
     "responsive",
     "writing",
     "sessions",
+    "startup",
     "access",
     "daily",
     "targets",

@@ -4,6 +4,8 @@ Use the [local setup](SETUP.md) and synthetic identities only. Run commands from
 
 ## Review Checks
 
+- Delay application scripts while opening sign-in and reloading **Settings**. The loading screen should contain no form or workspace actions. Once the scripts arrive, the first password visibility toggle and **Export JSON** click should both work. Disable JavaScript in a test browser context and check for instructions to enable it and reload.
+
 See [release readiness](RELEASE.md) for the archive rehearsal, live accessibility, second-Mac, daily-use and distribution checks. Run `node --test scripts/stack.test.mjs scripts/release.test.mjs` to check local stack isolation and the packaging rules.
 
 - In a disposable empty account, use **Settings → Import JSON** and the [fictional export](../contracts/recovery.json). Confirm the destination and preview counts. Cancel and verify that the workspace is still empty. Reopen, confirm and compare the leap-day target, two prompts including trailing whitespace, one archived project, the release’s repository and the saved view. Try again and check that the populated workspace blocks recovery. Use a separate empty account for the other client. See [workspace recovery](RECOVERY.md).
