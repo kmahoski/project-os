@@ -102,6 +102,37 @@ struct Service: ProjectAPI {
         ]).execute().value
     }
 
+    func previewWorkspace(_ document: String, owner: UUID) async throws -> RecoveryPreview {
+        do {
+            let value: RecoveryPreview = try await client.rpc("preview_workspace_import", params: [
+                "p_document": document, "p_owner": owner.uuidString
+            ]).execute().value
+            guard value.valid else { throw RecoveryError.check }
+            return value
+        } catch {
+            throw recoveryError(error, fallback: .check)
+        }
+    }
+
+    func importWorkspace(_ change: WorkspaceImport) async throws {
+        do {
+            let saved: Bool = try await client.rpc("import_workspace", params: change).execute().value
+            guard saved else { throw RecoveryError.uncertain }
+        } catch {
+            throw recoveryError(error, fallback: .uncertain)
+        }
+    }
+
+    private func recoveryError(_ error: Error, fallback: RecoveryError) -> RecoveryError {
+        switch (error as? PostgrestError)?.code {
+        case "PT409": .occupied
+        case "PT422": .invalid
+        case "42501", "PGRST301": .account
+        case "PGRST202": .migration
+        default: fallback
+        }
+    }
+
     func watchSignOut(_ handler: @escaping @Sendable () async -> Void) async {
         for await (event, _) in client.auth.authStateChanges {
             if Task.isCancelled {

@@ -154,6 +154,7 @@ export function Workspace(props: Props) {
 
 function Shell({
   email,
+  owner,
   initial,
   disconnect,
   hasEnded,
@@ -715,6 +716,10 @@ function Shell({
             ) : section === "settings" ? (
               <Settings
                 email={email}
+                owner={owner}
+                occupied={Boolean(
+                  options.data?.active || options.data?.archived || options.data?.saved_filters.length,
+                )}
                 refresh={() => void refresh(true)}
                 logout={signOut}
                 busy={busy}

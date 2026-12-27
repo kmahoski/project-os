@@ -19,6 +19,8 @@ protocol ProjectAPI: Sendable {
     func prompt(_ id: UUID) async throws -> PromptVersion
     func write(_ change: Change) async throws -> UUID
     func writeConfirmed(_ change: Change) async throws -> Bool
+    func previewWorkspace(_ document: String, owner: UUID) async throws -> RecoveryPreview
+    func importWorkspace(_ change: WorkspaceImport) async throws
     func describe(_ error: Error) -> String
     func isConflict(_ error: Error) -> Bool
 }

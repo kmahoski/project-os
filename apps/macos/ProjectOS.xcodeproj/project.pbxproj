@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0E797E6CD07B6605DAC4B31B /* Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E9BF9DE16B689E68D89299 /* Editing.swift */; };
 		0EB0C9384EAD8B4085928AF9 /* LocalSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E821DAC2F2BE0EB64B3D38DC /* LocalSessionTests.swift */; };
+		202AF08F611DFF06736B3843 /* Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F8199290B2D63C271B126D /* Recovery.swift */; };
 		2564F6D6D007131A1F145AFC /* ProjectDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11623DFA574BE1E1DCD5E8D /* ProjectDetail.swift */; };
 		2AEC7E92B0F61E9852E55333 /* Database.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6608DFE315BD57018D7CD2 /* Database.swift */; };
 		3386536D4E70A2C22947EE40 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F32B8D2BF5645072D6EDFE6 /* Home.swift */; };
@@ -51,6 +52,7 @@
 		49656F9AB9BCBC42EFA55FC1 /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
 		55575BDAEE954A3827F66ED0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		5F46713B89A58B3BA252FD3D /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		68F8199290B2D63C271B126D /* Recovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recovery.swift; sourceTree = "<group>"; };
 		8551D9FF3F646BE57F2B6A5A /* TextViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextViews.swift; sourceTree = "<group>"; };
 		8793F4ADA4E2D5BF73EB2C8D /* ProjectAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectAPI.swift; sourceTree = "<group>"; };
 		919B0599E107E2A2D203EC53 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
@@ -124,6 +126,7 @@
 				C11623DFA574BE1E1DCD5E8D /* ProjectDetail.swift */,
 				BB63BC4B0FE5B0B5922398FB /* ProjectOSApp.swift */,
 				F35A72B8311E9601F2F4766F /* QuickOpen.swift */,
+				68F8199290B2D63C271B126D /* Recovery.swift */,
 				55575BDAEE954A3827F66ED0 /* RootView.swift */,
 				C837C6BF9F87091333B541AD /* Service.swift */,
 				8551D9FF3F646BE57F2B6A5A /* TextViews.swift */,
@@ -278,6 +281,7 @@
 				2564F6D6D007131A1F145AFC /* ProjectDetail.swift in Sources */,
 				795A7B6FF5B4B90895D16BBB /* ProjectOSApp.swift in Sources */,
 				DB10FD164DE0630D9DD8C8F5 /* QuickOpen.swift in Sources */,
+				202AF08F611DFF06736B3843 /* Recovery.swift in Sources */,
 				E9DB37B225DA48C33EAC0B5E /* RootView.swift in Sources */,
 				B97A82772FF26B68F413D0A6 /* Service.swift in Sources */,
 				3DE3F7AFDC74173746757502 /* TextViews.swift in Sources */,

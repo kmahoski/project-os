@@ -32,9 +32,14 @@ struct HandoffScope: Equatable, Sendable {
 enum Handoff {
     private static let credential = #"(?i)(?:\b(?:sb_secret_|sk-|sk_live_|rk_live_|gh[pousr]_|github_pat_|npm_|xox[baprs]-|AIza)[a-z0-9_-]{16,}|\bAKIA[A-Z0-9]{16}\b|\bbearer\s+[a-z0-9._~+/=-]{16,}|\beyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}|-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----|(?:api[_-]?key|(?:auth|id|access|refresh)[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key|password|passwd)["']?\s*[:=]\s*["']?[a-z0-9_+./=-]{20,}|\b[a-z][a-z0-9+.-]{0,31}://[^\s/?#@]*:[^\s/?#@]+@)"#
 
+    private static let credentialPattern = try? NSRegularExpression(pattern: credential)
+
     static func containsCredential(_ value: Value) -> Bool {
         switch value {
-        case let .text(text): text.range(of: credential, options: .regularExpression) != nil
+        case let .text(text):
+            credentialPattern?
+                .firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil || credentialPattern ==
+                nil
         case let .list(strings): strings.contains { containsCredential(.text($0)) }
         case let .object(object): object.values.contains(where: containsCredential)
         default: false

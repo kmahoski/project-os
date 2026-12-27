@@ -134,6 +134,8 @@ export type Database = {
     };
     Functions: {
       export_workspace: { Args: Record<never, never>; Returns: Json };
+      import_workspace: { Args: { p_document: string; p_confirmation: string; p_request_id: string }; Returns: boolean };
+      preview_workspace_import: { Args: { p_document: string; p_owner: string }; Returns: Json };
       project_detail: { Args: { p_id: string }; Returns: Json };
       release_queue: { Args: Record<never, never>; Returns: Json };
       search_projects: { Args: { p_filters?: Json; p_sort?: string; p_desc?: boolean; p_offset?: number; p_limit?: number }; Returns: Json };

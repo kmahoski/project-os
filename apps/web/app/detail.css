@@ -391,3 +391,45 @@ dd {
 .settings .segments {
   width: fit-content;
 }
+
+/* The file picker and destination must fit inside the narrow settings dialog. */
+.recovery .modal-body {
+  overflow-wrap: anywhere;
+}
+.recovery-file {
+  display: grid;
+  gap: 7px;
+  font-weight: 500;
+}
+.recovery-file input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 8px;
+}
+.recovery-file input::file-selector-button {
+  margin-inline-end: 8px;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.recovery-counts {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.recovery-counts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.recovery-counts dd {
+  font-weight: 600;
+}
+.recovery > footer {
+  flex-wrap: wrap;
+}

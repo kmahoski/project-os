@@ -721,6 +721,39 @@ enum Fixture {
         XCTAssertFalse(String(decoding: payload, as: UTF8.self).contains("bookmark"))
     }
 
+    func testRecoveryFileRequiresACompleteBoundedExport() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("backup.json")
+        XCTAssertThrowsError(try RecoveryFile.read(folder))
+        for invalid in ["", "{}", "[]", "invalid JSON", "{\"schema_version\":2}"] {
+            try Data(invalid.utf8).write(to: url)
+            XCTAssertThrowsError(try RecoveryFile.read(url))
+        }
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(RecoveryFile.limit + 1))
+        try handle.close()
+        XCTAssertThrowsError(try RecoveryFile.read(url))
+        let fixture = try XCTUnwrap(Bundle(for: DomainTests.self).url(
+            forResource: "recovery", withExtension: "json", subdirectory: "contracts"
+        ))
+        let source = try String(contentsOf: fixture, encoding: .utf8)
+        XCTAssertEqual(try RecoveryFile.read(fixture), source)
+        let unsafe = source.replacingOccurrences(
+            of: "Observatory Atlas",
+            with: "password=" + String(repeating: "z", count: 24)
+        )
+        try Data(unsafe.utf8).write(to: url)
+        XCTAssertThrowsError(try RecoveryFile.read(url)) { error in
+            XCTAssertEqual(error as? RecoveryError, .invalid)
+        }
+        // Replacing a rejected file should not require selecting a different path.
+        try Data(source.utf8).write(to: url, options: .atomic)
+        XCTAssertEqual(try RecoveryFile.read(url), source)
+    }
+
     func testRealBookmarkResolutionAndRecovery() async throws {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

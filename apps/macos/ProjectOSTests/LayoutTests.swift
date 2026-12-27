@@ -378,8 +378,19 @@ import XCTest
         try await inspect(ScrollView { note.frame(maxWidth: .infinity, alignment: .leading).padding(20) },
                           model, size: .init(width: 435, height: 340),
                           dark: false, title: "Markdown")
-        try await inspect(Preferences(), model, size: .init(width: 460, height: 355),
+        try await inspect(Preferences(), model, size: .init(width: 460, height: 434),
                           dark: true, title: "Settings")
+        let clean = Workspace(api: nil)
+        let account = try XCTUnwrap(model.account)
+        clean.account = account
+        try await inspect(RecoverySheet(account: account) {}, clean, size: .init(width: 458, height: 340),
+                          dark: false, title: "Recovery file")
+        let preview = RecoveryPreview(confirmation: String(repeating: "a", count: 64),
+                                      exported_at: "2026-12-10T10:00:00+00:00", projects: 2,
+                                      archived: 1, notes: 1, prompt_versions: 2, links: 1,
+                                      repositories: 1, releases: 1, saved_filters: 1)
+        try await inspect(RecoverySummary(preview: preview).padding(22), clean,
+                          size: .init(width: 458, height: 394), dark: true, title: "Recovery review")
         model.account = nil
         try await inspect(Login(), model, size: compact, dark: false, title: "Sign In")
     }

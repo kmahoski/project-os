@@ -10,6 +10,7 @@ const env = { ...process.env };
 const selectors = [];
 execFileSync("bash", ["scripts/check-disk.sh"], { stdio: "inherit" });
 let account;
+let recovery;
 try {
   if (exportLayouts) rmSync("build/review/mac", { recursive: true, force: true });
   if (review) {
@@ -37,6 +38,9 @@ try {
       if (process.argv.includes("--wide")) env.TEST_RUNNER_PROJECT_OS_WIDE = "1";
       selectors.push("-only-testing:ProjectOSTests/LayoutTests/testInteractiveWindow");
     } else {
+      recovery = await createTestAccount(config);
+      env.TEST_RUNNER_PROJECT_OS_RECOVERY_PASSWORD = recovery.password;
+      env.TEST_RUNNER_PROJECT_OS_RECOVERY_EMAIL = recovery.email;
       selectors.push(
         "-skip-testing:ProjectOSTests/SharedDraftTests",
         "-skip-testing:ProjectOSTests/LayoutTests/testInteractiveWindow",
@@ -73,7 +77,11 @@ try {
   }
 } finally {
   if (account) {
-    await account.dispose();
-    console.log("Removed temporary local Swift test account.");
+    await Promise.all([account.dispose(), recovery?.dispose()]);
+    console.log(
+      recovery
+        ? "Removed both temporary local Swift test accounts."
+        : "Removed temporary local Swift test account.",
+    );
   }
 }

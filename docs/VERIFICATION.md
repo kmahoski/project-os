@@ -4,8 +4,10 @@ Use the [local setup](SETUP.md) and synthetic identities only. Run commands from
 
 ## Review Checks
 
+- In a disposable empty account, use **Settings → Import JSON** and the [fictional export](../contracts/recovery.json). Confirm the destination and preview counts. Cancel and verify that the workspace is still empty. Reopen, confirm and compare the leap-day target, two prompts including trailing whitespace, one archived project, the release’s repository and the saved view. Try again and check that the populated workspace blocks recovery. Use a separate empty account for the other client. See [workspace recovery](RECOVERY.md).
+
 - With forced colors on, open the keyboard picker and move between results. Check the selected scope and command. Tab to a selected control to distinguish keyboard focus. Open a release by name and check its row, schedule filter, active tab and detail highlight. Chrome exercises these states with reduced motion enabled.
-- Apply pending migrations through 008 on the local stack. Search for a name and a separate technology together. Toggle **Exact Phrase**, save the view and check the same mode on the other client. A private note should only contribute matches when explicitly enabled.
+- Apply pending migrations through 009 on the local stack. Search for a name and a separate technology together. Toggle **Exact Phrase**, save the view and check the same mode on the other client. A private note should only contribute matches when explicitly enabled.
 - In the keyboard picker open a release by title and format, rename a saved view with Shift+Return, and resume a kept draft. Check keyboard focus after closing. Search for a word found only in the body of the draft and verify there is no match.
 - Open **View Targets** on Home. Confirm that completed and cancelled work is absent, and that target dates and release dates can differ. Combine overdue work with the next seven days, then save and reload on another client. Relative filters should follow the device across midnight. Check both sort directions with undated rows.
 - Change a saved view with **Update Filters**. Compare the old and new criteria before saving. Test a competing update, a kept draft and a view that changes in another window while the local query is still open.
@@ -32,6 +34,7 @@ The Testing configuration builds Project OS Tests in `build/DerivedData/Build/Pr
 | --- | --- |
 | Schema | `pnpm exec supabase config validate`, `pnpm types:check`, `bash scripts/sql-unit.sh types --check`. Compare the migrated catalog and invoker view columns to checked-in client types. |
 | SQL | `pnpm test:sql`. Starts an empty, socket-only PostgreSQL 17 cluster, applies all migrations, runs assertions in a transaction, removes that temporary cluster. Auth claim helpers substitute for the gateway only in this isolated test. |
+| Workspace import | `pnpm test:sql` and `pnpm db:test` check malformed files, foreign references, authentication, atomicity, concurrent confirmations and retry receipts. The browser and Mac suites share the exported fixture. |
 | Recovery | `pnpm test:restore`. Dumps a new synthetic database, restores it into a second fresh database, compares every exported business field and checks receipts, foreign references and owner isolation. |
 | Supabase | `pnpm db:test`. Real local Auth and Data API. Anonymous and two-account access over all seven views, write and read functions, forged ownership, foreign references, simultaneous edits, concurrent prompt saves, 1,006 matching projects paged and 1,007 exported. |
 | Web | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. No migration in any build. |
@@ -39,7 +42,7 @@ The Testing configuration builds Project OS Tests in `build/DerivedData/Build/Pr
 | Development browser | `pnpm test:e2e` starts or reuses the loopback dev server on 3000. Use this only with this workspace's dev server. |
 | Production browser | After `pnpm build` run `PROJECT_OS_E2E_PRODUCTION=1 pnpm test:e2e`. Playwright starts and stops `next start` on port 3001 with the local Supabase configuration. |
 
-The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 31 states including project targets, saved view updates, history search, prompt selection, sign-in, populated workspaces, the filtered phone queue, a missing repository, a narrow conflict review, note selection and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
+The tests include [automated accessibility checks](https://playwright.dev/docs/accessibility-testing) in 33 states including project targets, saved view updates, history search, prompt selection, sign-in, populated workspaces, the filtered phone queue, a missing repository, a narrow conflict review, note selection and recovery of a deleted note. They check selected WCAG A and AA rules and exercise real keyboard interactions. Use a screen reader and manual inspection as well before broad distribution. No automated scan demonstrates full accessibility conformance.
 
 The browser suite covers an interrupted update followed by peer edits, explicit prompt review, archiving the only record on the last page, refresh failures and an unavailable repository in another tab. The shared Swift and browser fixtures exercise redacted URLs, email addresses and exact text. The Mac tests check independent refresh failures and Unicode edits.
 

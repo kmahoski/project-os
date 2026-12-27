@@ -125,6 +125,7 @@ export function Modal({
   children,
   close,
   compact = false,
+  locked = false,
   className = "",
 }: {
   title: string;
@@ -132,6 +133,7 @@ export function Modal({
   children: ReactNode;
   close: () => void;
   compact?: boolean;
+  locked?: boolean;
   className?: string;
 }) {
   const descriptionId = useId();
@@ -140,7 +142,7 @@ export function Modal({
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open && !locked) close();
       }}
     >
       <Dialog.Portal>
@@ -175,7 +177,7 @@ export function Modal({
               {subtitle && <Dialog.Description id={descriptionId}>{subtitle}</Dialog.Description>}
             </div>
             <Dialog.Close asChild>
-              <button type="button" aria-label="Close" className="icon ghost">
+              <button type="button" disabled={locked} aria-label="Close" className="icon ghost">
                 <X />
               </button>
             </Dialog.Close>

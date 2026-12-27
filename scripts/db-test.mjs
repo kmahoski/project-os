@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { checkRecovery } from "./recovery-test.mjs";
 import { stack, request, rpc, write } from "./stack.mjs";
 const config = stack();
 const settings = await request(config, "/auth/v1/settings");
@@ -14,6 +15,7 @@ function sql(...args) {
   });
 }
 sql("-f", "supabase/tests/records.sql");
+sql("-f", "supabase/tests/recovery.sql");
 
 const created = [];
 async function provision() {
@@ -196,6 +198,7 @@ try {
   assert.equal(data.prompt_versions.length, 2);
   assert.equal(data.schema_version, 1);
   assert.ok(!/session|access_token|bookmark|write_receipts/.test(JSON.stringify(data)));
+  await checkRecovery(provision, anon, data);
   console.log("Supabase API access, concurrency, search and export checks passed.");
 } finally {
   for (const id of created)

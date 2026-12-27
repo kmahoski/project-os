@@ -36,7 +36,9 @@ Search Projects for a name and tool together, such as `Atlas C++`. Choose **Exac
 
 ## Quick Start
 
-> **Upgrading an existing installation?** Apply pending migrations in order through [008](supabase/migrations/20261226000800_project_targets.sql) before updating either client. Migration 007 adds cross-field search and repository labels. Migration 008 adds target date filters and sorting. Update both clients before saving a view with **Today**, **Overdue** or **Next 7 days**. Older clients cannot supply the local calendar day these windows need. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
+**Recover a workspace.** Export a private JSON file in web Settings. On the web or Mac, open **Settings → Import JSON** to preview the file and restore your records into an empty account. Check the destination and counts before confirming. [See the recovery guide](docs/RECOVERY.md) for file limits and what changes.
+
+> **Upgrading an existing installation?** Apply pending migrations in order through [009](supabase/migrations/20261227000900_workspace_recovery.sql) before updating either client. Migration 007 adds cross-field search and repository labels. Migration 008 adds target date filters and sorting. Migration 009 adds workspace recovery. Update both clients before saving a view with **Today**, **Overdue** or **Next 7 days**. Older clients cannot supply the local calendar day these windows need. For local development, `pnpm db:start` applies pending migrations. For hosted databases, follow the [production guide](docs/PRODUCTION.md).
 
 The verified development environment uses Apple silicon, Node 22.24.0, pnpm 9.15.9, PostgreSQL 17 command-line tools on your PATH and Xcode 27 for the Mac app. The web app can run independently. The pinned Supabase CLI runs the local backend. See [setup and prerequisites](docs/SETUP.md) for details.
 
@@ -93,6 +95,7 @@ With the local backend running, `pnpm test:smoke` exchanges a draft and Unicode 
 
 Use your own Supabase project for real work. Follow [production operations](docs/PRODUCTION.md) to disable public signups, configure the web and Mac clients, apply migrations separately and rehearse recovery. The web export includes private text, archived records and prompt history. It is a reading copy. Keep independent encrypted backups.
 
+- [Recover an empty workspace from a JSON export](docs/RECOVERY.md)
 - [Architecture and data model](docs/ARCHITECTURE.md)
 - [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Security policy](SECURITY.md)
 

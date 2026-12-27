@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-12-10T10:00:00+00:00",
+  "projects": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "name": "Observatory Atlas",
+      "project_date": "2026-12-01",
+      "description": "Field guide for the winter sky",
+      "kind": "Book",
+      "client": null,
+      "priority": "High",
+      "status": "In Progress",
+      "favorite": true,
+      "next_action": "Verify the star charts.",
+      "target_date": "2028-02-29",
+      "categories": [
+        "Reference"
+      ],
+      "tags": [
+        "Night sky"
+      ],
+      "structure": "Single Project",
+      "platforms": [
+        "Print"
+      ],
+      "ai_tools": [],
+      "models": [],
+      "ides": [],
+      "stack": [],
+      "archived_at": null,
+      "last_activity_at": "2026-12-09T10:35:02+00:00"
+    },
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "id": "7a7a7a7a-0000-4000-8000-000000000003",
+      "name": "Autumn notes",
+      "project_date": "2026-12-01",
+      "description": "Field guide for the winter sky",
+      "kind": "Book",
+      "client": null,
+      "priority": "Normal",
+      "status": "In Progress",
+      "favorite": false,
+      "next_action": "Verify the star charts.",
+      "target_date": null,
+      "categories": [
+        "Reference"
+      ],
+      "tags": [
+        "Night sky"
+      ],
+      "structure": "Single Project",
+      "platforms": [
+        "Print"
+      ],
+      "ai_tools": [],
+      "models": [],
+      "ides": [],
+      "stack": [
+        "SwiftUI"
+      ],
+      "archived_at": "2026-12-05T10:31:04.205+00:00",
+      "last_activity_at": "2026-12-09T10:35:02+00:00"
+    }
+  ],
+  "notes": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "project_id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "id": "7a7a7a7a-0000-4000-8000-000000000004",
+      "title": "Proof",
+      "body": "  Northern latitude\n\n- [ ] Check the legend\n",
+      "note_date": "2026-12-03"
+    }
+  ],
+  "prompt_versions": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "project_id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "summary": null,
+      "tool": null,
+      "id": "7a7a7a7a-0000-4000-8000-000000000005",
+      "version": 1,
+      "body": "  First pass • Прва верзија\n"
+    },
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "project_id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "created_at": "2026-12-09T10:35:02+00:00",
+      "summary": "Caption",
+      "tool": "Local editor",
+      "id": "7a7a7a7a-0000-4000-8000-000000000006",
+      "version": 2,
+      "body": "Draft a short caption.\n\nPreserve spacing.  \n"
+    }
+  ],
+  "links": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "project_id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "id": "7a7a7a7a-0000-4000-8000-000000000007",
+      "kind": "Conversation",
+      "label": "Planning",
+      "url": "https://example.org/observatory/conversation",
+      "original": true
+    }
+  ],
+  "repositories": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "project_id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "id": "7a7a7a7a-0000-4000-8000-000000000008",
+      "label": "Atlas source",
+      "url": "https://example.org/observatory/source",
+      "visibility": "Private",
+      "default_branch": "main",
+      "is_primary": true
+    }
+  ],
+  "releases": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "project_id": "7a7a7a7a-0000-4000-8000-000000000002",
+      "id": "7a7a7a7a-0000-4000-8000-000000000009",
+      "label": "Digital guide",
+      "channel": "Web",
+      "format": "PDF",
+      "visibility": "Private",
+      "state": "Planned",
+      "planned_date": "2028-02-29",
+      "actual_date": null,
+      "url": null,
+      "version": "1.0",
+      "repository_id": "7a7a7a7a-0000-4000-8000-000000000008"
+    }
+  ],
+  "saved_filters": [
+    {
+      "owner_id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "created_at": "2026-12-01T15:12:23.118023+00:00",
+      "updated_at": "2026-12-05T10:31:04.205+00:00",
+      "revision": 2,
+      "id": "7a7a7a7a-0000-4000-8000-000000000010",
+      "name": "Atlas targets",
+      "filters": {
+        "kind": [
+          "Book"
+        ],
+        "target": [
+          "Open targets"
+        ],
+        "words": true
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 import { createBrowserClient } from "@supabase/ssr";
 import { useQuery } from "@tanstack/react-query";
 import { configuration } from "./config";
+import { isRecoveryPreview } from "./recovery";
 import type { Database, Json, PromptVersion } from "./database";
 import { samePrompt, searchParameters } from "./domain";
 import type { Detail, Filters, Page, QueueItem, WorkspaceOptions, Write } from "./domain";
@@ -84,6 +85,27 @@ export const api = {
   },
   async writeConfirmed(request: string, id: string) {
     return result<boolean>(await browser().rpc("write_confirmed", { p_request_id: request, p_id: id }));
+  },
+  async previewRecovery(document: string, owner: string, signal: AbortSignal) {
+    const value = result<unknown>(
+      await browser()
+        .rpc("preview_workspace_import", { p_document: document, p_owner: owner })
+        .abortSignal(signal),
+    );
+    if (!isRecoveryPreview(value)) throw new DataError("invalid_preview");
+    return value;
+  },
+  async recover(document: string, confirmation: string, request: string, signal: AbortSignal) {
+    const saved = result<boolean>(
+      await browser()
+        .rpc("import_workspace", {
+          p_document: document,
+          p_confirmation: confirmation,
+          p_request_id: request,
+        })
+        .abortSignal(signal),
+    );
+    if (saved !== true) throw new DataError("unconfirmed");
   },
   async exportAll(signal: AbortSignal) {
     return result<Json>(await browser().rpc("export_workspace", {}).abortSignal(signal));

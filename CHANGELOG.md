@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Apply migration 009 before updating. In web or Mac Settings, preview a version 1 JSON export and recover an empty account. Review counts before confirming. Recovery assigns new IDs, reconnects records, preserves prompt versions and lets you retry an interrupted confirmation safely. [Read the recovery guide](docs/RECOVERY.md).
+
 ## 0.3.0 · 2026-12-27
 
 - Apply pending migrations in order through 008 before updating either client. Filter and sort projects by target date. Home shows the next open targets separately from release dates.

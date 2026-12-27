@@ -4,9 +4,10 @@ import XCTest
 /// This suite receives a fresh, disposable identity from scripts/test-mac.mjs.
 /// Never use a desktop session, even for tests that only read data.
 @MainActor final class LocalSessionTests: XCTestCase {
-    private func fixture() throws -> (Configuration, String, String) {
+    private func fixture(recovery: Bool = false) throws -> (Configuration, String, String) {
         let env = ProcessInfo.processInfo.environment
-        guard let email = env["PROJECT_OS_FIXTURE_EMAIL"], let password = env["PROJECT_OS_FIXTURE_PASSWORD"],
+        let prefix = recovery ? "PROJECT_OS_RECOVERY_" : "PROJECT_OS_FIXTURE_"
+        guard let email = env[prefix + "EMAIL"], let password = env[prefix + "PASSWORD"],
               email.hasPrefix("os-"), email.hasSuffix("@example.test")
         else {
             throw XCTSkip("Run pnpm mac:test with the local Supabase stack running")
@@ -14,6 +15,51 @@ import XCTest
         let config = try XCTUnwrap(Configuration.current)
         try XCTSkipUnless(["127.0.0.1", "localhost"].contains(config.url.host))
         return (config, email, password)
+    }
+
+    func testWorkspaceRecoveryFromPortableFile() async throws {
+        let (config, email, password) = try fixture(recovery: true)
+        let api = Service(config, namespace: "test-recovery-" + UUID().uuidString)
+        let login = try await api.login(email: email, password: password)
+        let url = try XCTUnwrap(Bundle(for: DomainTests.self).url(
+            forResource: "recovery", withExtension: "json", subdirectory: "contracts"
+        ))
+        let document = try RecoveryFile.read(url)
+        let preview = try await api.previewWorkspace(document, owner: login.id)
+        XCTAssertTrue(preview.valid)
+        XCTAssertEqual(preview.projects, 2)
+        XCTAssertEqual(preview.archived, 1)
+        XCTAssertEqual(preview.prompt_versions, 2)
+        let before = try await api.options()
+        XCTAssertEqual(before.active, 0)
+        XCTAssertTrue(before.saved_filters.isEmpty)
+        let request = WorkspaceImport(
+            p_document: document,
+            p_confirmation: preview.confirmation,
+            p_request_id: UUID()
+        )
+        try await api.importWorkspace(request)
+        try await api.importWorkspace(request)
+        let after = try await api.options()
+        XCTAssertEqual(after.active, 1)
+        XCTAssertEqual(after.archived, 1)
+        XCTAssertEqual(after.saved_filters.first?.name, "Atlas targets")
+        let list = try await api.projects(FilterSet())
+        let project = try XCTUnwrap(list.items.first?.project)
+        XCTAssertEqual(project.target_date, "2028-02-29")
+        XCTAssertEqual(project.owner_id, login.id)
+        let loaded = try await api.detail(project.id)
+        let detail = try XCTUnwrap(loaded)
+        XCTAssertEqual(detail.prompts.count, 2)
+        let promptInfo = try XCTUnwrap(detail.prompts.first { $0.version == 1 })
+        let prompt = try await api.prompt(promptInfo.id)
+        XCTAssertEqual(prompt.body, "  First pass • Прва верзија\n")
+        XCTAssertEqual(detail.releases.first?.repository_id, detail.repositories.first?.id)
+        do {
+            _ = try await api.previewWorkspace(document, owner: login.id)
+            XCTFail("A nonempty workspace must decline an import")
+        } catch RecoveryError.occupied {}
+        try await api.logout()
     }
 
     func testKeychainRestoration() async throws {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Download, LogOut, RefreshCw, Monitor, Moon, Sun, ShieldCheck } from "lucide-react";
 import { api, explain } from "@/lib/client";
 import { today } from "@/lib/domain";
+import { WorkspaceRecovery } from "./recovery";
 import { Modal, Notice, opensDialog } from "./ui";
 
 function subscribe(listener: () => void) {
@@ -13,12 +14,16 @@ function subscribe(listener: () => void) {
 
 export function Settings({
   email,
+  owner,
+  occupied,
   refresh,
   logout,
   busy,
   hasEnded,
 }: {
   email: string;
+  owner: string;
+  occupied: boolean;
   refresh: () => void;
   logout: () => void;
   busy: boolean;
@@ -111,8 +116,8 @@ export function Settings({
       <section>
         <h2>Workspace Data</h2>
         <p>
-          Refresh the current workspace or download your projects, including archived items and every prompt
-          version.
+          Export your projects, including archives and every prompt version. To recover an empty workspace,
+          preview a JSON export before importing it.
         </p>
         <div className="line wrap">
           <button onClick={refresh}>
@@ -121,6 +126,14 @@ export function Settings({
           <button {...opensDialog} onClick={() => setWarning(true)}>
             <Download /> Export JSON
           </button>
+          <WorkspaceRecovery
+            email={email}
+            owner={owner}
+            occupied={occupied}
+            busy={busy}
+            refresh={refresh}
+            hasEnded={hasEnded}
+          />
         </div>
       </section>
       <section>

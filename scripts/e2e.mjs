@@ -27,6 +27,7 @@ process.on("SIGINT", interrupted);
 try {
   for (const name of [
     "smoke",
+    "recovery",
     "publications",
     "conflict",
     "revisions",

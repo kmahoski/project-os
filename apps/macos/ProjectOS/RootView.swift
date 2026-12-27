@@ -180,6 +180,8 @@ struct Preferences: View {
     @Environment(Workspace.self) private var model
     @AppStorage("appearance") private var appearance = "System"
     @State private var signingOut = false
+    @State private var recovering = false
+    @State private var recovered = false
 
     var body: some View {
         Form {
@@ -200,12 +202,28 @@ struct Preferences: View {
                     ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
                 }.pickerStyle(.segmented)
             }
-            Section("Privacy") {
-                Text("Folder links stay on this Mac. Export shared project data in Settings on the web.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let account = model.account {
+                Section("Workspace Data") {
+                    Button("Import JSON…", systemImage: "square.and.arrow.down") {
+                        recovered = false
+                        recovering = true
+                    }.disabled(model.saving)
+                    if recovered {
+                        Label("Workspace restored", systemImage: "checkmark.circle")
+                    }
+                    Text("Export shared data from Settings on the web. Folder links stay on this Mac.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .sheet(isPresented: $recovering) {
+                    RecoverySheet(account: account) { recovered = true }
+                }
             }
         }
-        .formStyle(.grouped).frame(width: 460, height: 355)
+        .formStyle(.grouped).frame(width: 460, height: 434)
+        .onChange(of: model.account?.id) { _, _ in
+            recovering = false
+            recovered = false
+        }
         .confirmationDialog("Sign out of Project OS?", isPresented: $signingOut) {
             Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
         } message: { Text("Unsaved drafts will be discarded. Folder links stay with this account.") }

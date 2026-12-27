@@ -28,7 +28,7 @@ for migration in supabase/migrations/*.sql; do
   psql -Xqv ON_ERROR_STOP=1 --single-transaction -f "$migration"
 done
 case "${1:-test}" in
-  test) psql -Xqv ON_ERROR_STOP=1 -f supabase/tests/records.sql ;;
+  test) psql -Xqv ON_ERROR_STOP=1 -f supabase/tests/records.sql -f supabase/tests/recovery.sql ;;
   restore)
     # All operations are confined to the brand new, private Unix socket above.
     psql -Xqv ON_ERROR_STOP=1 -f supabase/tests/restore_fixture.sql

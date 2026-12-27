@@ -6,10 +6,9 @@ Project OS is designed for one person returning to many projects. Priorities fav
 
 See [the changelog](CHANGELOG.md) for target dates, saved views, search, handoffs and accessibility improvements. Apply migrations through 008 before updating the clients.
 
-## Next · workspace recovery
+## In development · workspace recovery
 
-- Preview a workspace export and validate its records and relationships before changing any data.
-- Recover into an empty workspace only, with explicit confirmation. Keep Mac folder links on their original device.
+[Preview an export and recover an empty workspace](docs/RECOVERY.md) from web or Mac Settings. The next checks are live assistive technology, large real-world workspaces and recovery on a second installation. Keep portable recovery separate from server backup procedures.
 
 ## Ongoing release checks
 

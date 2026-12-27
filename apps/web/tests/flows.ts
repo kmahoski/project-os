@@ -15,6 +15,7 @@ import { server } from "./server";
 export const root = path.resolve(process.cwd(), "../..");
 type Case =
   | "smoke"
+  | "recovery"
   | "publications"
   | "conflict"
   | "library"

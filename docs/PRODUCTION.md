@@ -57,6 +57,8 @@ Use **Product → Archive** with Release after verifying the target environment.
 
 ## Backup and Restore
 
+For a single account’s content, use [workspace recovery](RECOVERY.md) with an empty destination. New IDs are assigned. Use the server procedure below when you need to preserve identities, original record URLs, migration history or retry receipts.
+
 - Verify the project's [managed backup retention and recovery options](https://supabase.com/docs/guides/platform/backups) before relying on them. Keep independent encrypted copies with restricted access and a documented retention schedule. Record when a restore was last tested. Treat the entire backup as sensitive.
 - For a portable snapshot, follow [Supabase's backup and restore procedure](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore). Pause writes for a consistent set. In an encrypted directory outside the repository, retain the roles, schema and data dumps, including the original Auth identities and `project_data`. Retain migration history separately. Preserve provider settings, redirect URLs and signing information securely. Review the output for omitted schemas. A JSON export by itself is insufficient for server recovery.
 
