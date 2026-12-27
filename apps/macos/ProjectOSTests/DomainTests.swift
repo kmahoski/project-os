@@ -740,6 +740,17 @@ enum Fixture {
         let initial = FolderAccess(scope: scope, defaults: storage)
         XCTAssertThrowsError(try initial.remember(folder.appendingPathComponent(file)))
         try initial.remember(folder)
+
+        // A second installation can link the same account and project to its own directory.
+        let secondName = "ProjectOS-test-" + UUID().uuidString
+        let secondStore = try XCTUnwrap(UserDefaults(suiteName: secondName))
+        defer { secondStore.removePersistentDomain(forName: secondName) }
+        let second = FolderAccess(scope: scope, defaults: secondStore)
+        XCTAssertFalse(second.isLinked)
+        let independent = root.appendingPathComponent("Other installation", isDirectory: true)
+        try manager.createDirectory(at: independent, withIntermediateDirectories: false)
+        try second.remember(independent)
+
         let access = FolderAccess(scope: scope, defaults: storage)
         XCTAssertTrue(access.isLinked)
         let original = try await access.withFolder { try Data(contentsOf: $0.appendingPathComponent(file)) }
@@ -765,6 +776,11 @@ enum Fixture {
         XCTAssertEqual(relinked, folder.lastPathComponent)
         access.unlink()
         XCTAssertFalse(initial.isLinked)
+        let secondLink = try await second.withFolder { $0.lastPathComponent }
+        XCTAssertEqual(secondLink, independent.lastPathComponent)
+        second.unlink()
+        XCTAssertFalse(second.isLinked)
+        XCTAssertTrue(manager.fileExists(atPath: independent.path))
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(file)), marker)
     }
 }

@@ -150,6 +150,7 @@ struct PromptSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("Master Prompt · Version \(prompt.version)").font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if current {
                     Text("Current").foregroundStyle(.green)
@@ -220,7 +221,7 @@ struct HandoffSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text("Copy Handoff").font(.title2.weight(.semibold))
+            Text("Copy Handoff").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text(
                 "Choose private context and edit the Markdown before copying. Check the preview for sensitive text."
             )

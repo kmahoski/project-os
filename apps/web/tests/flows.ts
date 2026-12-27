@@ -10,6 +10,7 @@ import type {
 } from "../lib/database";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { server } from "./server";
 
 export const root = path.resolve(process.cwd(), "../..");
 type Case =
@@ -61,7 +62,7 @@ export async function signIn(page: Page, name: Case, path = "/") {
     if (
       url.protocol === "http:" &&
       ["127.0.0.1", "localhost"].includes(url.hostname) &&
-      (url.origin === api.origin || ["3000", "3001"].includes(url.port))
+      (url.origin === api.origin || url.origin === server.baseURL)
     )
       return r.continue();
     prohibited.push(url.protocol);

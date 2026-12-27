@@ -67,7 +67,7 @@ struct Editor: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(draft.title).font(.title2.weight(.semibold))
+                    Text(draft.title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     if draft.capture {
                         Text("Only a name is required. Add more details later.").foregroundStyle(.secondary)
                     } else if let name = remote?.project.name ?? draft.contextName {

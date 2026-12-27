@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 · 2026-12-27
 
 - Apply pending migrations in order through 008 before updating either client. Filter and sort projects by target date. Home shows the next open targets separately from release dates.
 - Review and update the filters of a saved view. If another window has changed it, compare the two versions before saving.
@@ -15,6 +15,8 @@
 - Combine state and date filters in the publishing queue. See matching counts, sort unfinished work by date and identify links that open repositories.
 - Compare overlapping changes field by field. Keep local edits or choose individual saved values before merging. A confirmed write remains visible after a lost reply.
 - Cancel a pending web prompt copy when the context changes. Preserve edits made while a handoff copy is waiting for permission.
+- Name the Mac sidebar and results for assistive technology. Find editor, prompt and handoff headings and keyboard help in Search or Jump.
+- Choose an unused browser test port with `PROJECT_OS_E2E_PORT`. Limit test page requests to the selected web origin and the local API.
 
 ## 0.2.0 · 2026-12-22
 

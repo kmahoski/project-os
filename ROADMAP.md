@@ -2,7 +2,16 @@
 
 Project OS is designed for one person returning to many projects. Priorities favor quicker resumption and dependable cross-device editing.
 
-## Next
+## 0.3.0 source release
+
+See [the changelog](CHANGELOG.md) for target dates, saved views, search, handoffs and accessibility improvements. Apply migrations through 008 before updating the clients.
+
+## Next · workspace recovery
+
+- Preview a workspace export and validate its records and relationships before changing any data.
+- Recover into an empty workspace only, with explicit confirmation. Keep Mac folder links on their original device.
+
+## Ongoing release checks
 
 - Review VoiceOver navigation through the Mac table, split view and sheets.
 - Test folder isolation on a second physical Mac using the same development account.
@@ -11,7 +20,7 @@ Project OS is designed for one person returning to many projects. Priorities fav
 ## Under Consideration
 
 - Optional templates for repeated project setups.
-- A preview for importing a workspace export into an empty installation, with validation before any write.
+- A signed and notarized Mac build after installation and recovery have been verified on additional machines.
 
 ## Scope
 

@@ -224,6 +224,7 @@ private struct WorkspaceSidebar: View {
         }
         .listStyle(.sidebar)
         .accessibilityIdentifier("WorkspaceSidebar")
+        .accessibilityLabel("Workspace navigation")
         .safeAreaInset(edge: .top) {
             Button {
                 model.clearPromptRequest()

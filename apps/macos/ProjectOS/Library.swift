@@ -207,6 +207,11 @@ private struct ProjectList: View {
             WorkspaceOptions.dimensions.contains { !model.filters[$0.0].isEmpty }
     }
 
+    private var resultsLabel: String {
+        let name = model.savedView?.name ?? model.destination.rawValue
+        return name + " results"
+    }
+
     private var selected: Binding<UUID?> {
         Binding(get: { model.selected }, set: {
             if let id = $0, id != model.selected {
@@ -268,6 +273,7 @@ private struct ProjectList: View {
                                 }
                             }.width(85)
                         }
+                        .accessibilityLabel(resultsLabel)
                         .alternatingRowBackgrounds(.disabled)
                         .contextMenu(forSelectionType: UUID.self) { selection in
                             if let item = model.page.items.first(where: { selection.contains($0.id) }) {
@@ -281,6 +287,7 @@ private struct ProjectList: View {
                                     .tag(item.id).listRowSeparator(.hidden)
                             }
                             .listStyle(.inset)
+                            .accessibilityLabel(resultsLabel)
                             .focused($rowsFocused)
                             .task {
                                 // Selecting a table row can replace the table with this list.

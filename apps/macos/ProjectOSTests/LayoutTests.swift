@@ -57,6 +57,8 @@ import XCTest
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(240))
         let field = try XCTUnwrap(descendant(NSSearchField.self, in: controller.view))
+        XCTAssertEqual(field.accessibilityLabel(), "Search or Jump")
+        XCTAssertTrue(field.accessibilityHelp()?.contains("Escape") == true)
         XCTAssertEqual(field.maximumRecents, 0)
         XCTAssertNil(field.recentsAutosaveName)
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
@@ -134,12 +136,17 @@ import XCTest
         let sidebar = try XCTUnwrap(descendant(NSTableView.self, in: controller.view))
         XCTAssertGreaterThan(sidebar.numberOfRows, Destination.allCases.count)
         XCTAssertTrue(window.makeFirstResponder(sidebar))
+        XCTAssertTrue(sidebar.isAccessibilityElement())
+        // SwiftUI supplies the label through its virtual accessibility tree.
+        // The backing AppKit outline exposes the role and selected rows directly.
+        XCTAssertEqual(sidebar.accessibilityRole(), .outline)
         // Select the saved row and use the native arrow actions across sections.
         let last = try XCTUnwrap((0 ..< sidebar.numberOfRows).last)
         sidebar.selectRowIndexes(IndexSet(integer: last), byExtendingSelection: false)
         settle { model.savedView?.id == view.id }
         XCTAssertEqual(model.savedView?.id, view.id)
         XCTAssertEqual(model.filters, view.filters)
+        XCTAssertEqual(sidebar.accessibilitySelectedRows()?.count, 1)
         func arrow(_ key: Int, keyCode: UInt16) throws {
             let characters = String(try XCTUnwrap(UnicodeScalar(key)))
             let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,

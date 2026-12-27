@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { server } from "./tests/server";
 
 // A failure while signing in can otherwise write the password field to
 // error-context.md. Suppress the automatic page snapshot in the pinned
@@ -10,8 +11,7 @@ if (engine !== "chromium" && engine !== "webkit" && engine !== "firefox") {
   throw new Error("Set PROJECT_OS_BROWSER to chromium, webkit or firefox.");
 }
 const production = process.env.PROJECT_OS_E2E_PRODUCTION === "1";
-const port = production ? 3001 : 3000;
-const baseURL = "http://127.0.0.1:" + port;
+const { port, baseURL, reuseExistingServer } = server;
 
 export default defineConfig({
   testDir: "./tests",
@@ -39,7 +39,7 @@ export default defineConfig({
     command: "pnpm " + (production ? "start" : "dev") + " --port " + port,
     url: baseURL,
     timeout: 120_000,
-    reuseExistingServer: !production,
+    reuseExistingServer,
     env: { NEXT_TELEMETRY_DISABLED: "1", PROJECT_OS_TEST_LOGINS: "" },
   },
 });

@@ -294,6 +294,7 @@ private struct JumpSearchField: NSViewRepresentable {
         search.font = .systemFont(ofSize: 14)
         search.placeholderString = "Find a project, release or saved view"
         search.setAccessibilityLabel("Search or Jump")
+        search.setAccessibilityHelp("Use Up and Down to select a result, Return to open it, or Escape to close.")
         search.delegate = context.coordinator
         search.maximumRecents = 0
         search.recentsAutosaveName = nil
