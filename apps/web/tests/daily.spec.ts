@@ -278,6 +278,36 @@ test("daily workspace · resume, jump across the library and edit the right rele
     page.locator(".queue-row").filter({ hasText: "Kindle" }).locator(".release-open"),
   ).toBeFocused();
   await page.keyboard.press("Control+k");
+  // A partial lookup must not turn a queued Enter into a different destination.
+  const lookup = "**/rpc/search_projects";
+  let releaseLookup!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    releaseLookup = resolve;
+  });
+  await page.route(lookup, async (route) => {
+    if (route.request().postDataJSON()?.p_filters?.query !== "hardcover") return route.fallback();
+    await blocked;
+    await route.fulfill({ status: 503, json: { message: "Unavailable" } });
+  });
+  try {
+    const waiting = page.waitForRequest(
+      (r) => r.url().endsWith("/rpc/search_projects") && r.postDataJSON()?.p_filters?.query === "hardcover",
+    );
+    await search.fill("Hardcover");
+    await waiting;
+    await expect(modal(page).getByRole("status")).toContainText("Searching");
+    await search.press("Enter");
+    releaseLookup();
+    await expect(modal(page).getByRole("status")).toContainText("Some results are unavailable");
+    await expect(modal(page).getByRole("option", { name: /Hardcover/ })).toBeVisible();
+    await expect(search).toBeFocused();
+    await search.press("Escape");
+    await expect(modal(page)).toHaveCount(0);
+  } finally {
+    releaseLookup();
+    await page.unroute(lookup);
+  }
+  await page.keyboard.press("Control+k");
   await search.fill("Hardcover");
   await search.press("Enter");
   await expect(detail(page).locator(".highlighted")).toContainText("Hardcover");

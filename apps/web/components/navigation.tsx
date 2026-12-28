@@ -270,6 +270,7 @@ export function Palette({
   const matches = all && debounced === term ? (projects.data ?? []) : [];
   const findingProjects = all && (debounced !== term || projects.isPending);
   const loading = findingProjects || (findReleases && queue.isPending);
+  const searchFailed = (all && projects.isError) || (findReleases && queue.isError);
   const terms = term.split(/\s+/).filter(Boolean);
   // In All, project-name hits should lead to the project only. In Releases
   // include the parent name so every deliverable can be found by its owner.
@@ -300,11 +301,12 @@ export function Palette({
     if (loading || !submitted.current) return;
     const field = submitted.current;
     submitted.current = null;
-    if (first && field === document.activeElement) {
+    // If one lookup failed, the first match could be a different kind of item.
+    if (!searchFailed && first && field === document.activeElement) {
       close();
       first.run();
     }
-  }, [loading, first, close]);
+  }, [loading, searchFailed, first, close]);
   const selectedIndex = Math.max(0, Math.min(items.length - 1, index));
   const choose = (item: Pick<CommandItem, "run">) => {
     close();
@@ -407,7 +409,7 @@ export function Palette({
           <p role="status" className="line hint">
             <LoaderCircle className="spin" /> Searching…
           </p>
-        ) : (all && projects.isError) || (findReleases && queue.isError) ? (
+        ) : searchFailed ? (
           <p role="status">Some results are unavailable. Check your connection.</p>
         ) : (
           !items.length && (

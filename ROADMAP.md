@@ -2,21 +2,25 @@
 
 Project OS is designed for one person returning to many projects. Priorities favor quicker resumption and dependable cross-device editing.
 
-## 0.3.0 source release
+## 0.6.0 source release
 
-See [the changelog](CHANGELOG.md) for target dates, saved views, search, handoffs and accessibility improvements. Apply migrations through 008 before updating the clients.
+[Preview and recover an exported workspace](docs/RECOVERY.md) in web or Mac Settings. You can check the record counts before restoring into an empty account. This release also improves editing, keyboard navigation and first use on slow connections.
 
-## In development · workspace recovery
+Apply migrations through 009 before updating either client. See the [changelog](CHANGELOG.md) for upgrade details.
 
-[Preview an export and recover an empty workspace](docs/RECOVERY.md) from web or Mac Settings. The next checks are live assistive technology, large real-world workspaces and recovery on a second installation. Keep portable recovery separate from server backup procedures.
+## 0.7.0 focus · usability and accessibility
 
-## Ongoing release checks
+- Follow a project across several sessions. Resume a draft, find older work, resolve an edit and prepare a handoff. Verify that keyboard focus stays with the task.
+- Review navigation, announcements, date controls and sheets in compact and wide layouts. Include a live VoiceOver pass alongside automated checks.
+- Check search, saved filters, keyboard paging and recovery with a representative library.
 
-Run the [release rehearsal and acceptance checks](docs/RELEASE.md) before distribution. Record daily-use feedback and any data loss or navigation issues privately.
+## Further release checks
 
-- Review VoiceOver navigation through the Mac table, split view and sheets.
-- Test folder isolation on a second physical Mac using the same development account.
-- Exercise the installation guide on additional clean development machines.
+Use the [release checklist](docs/RELEASE.md) to record findings privately.
+
+- Restore a fictional workspace on a second installation. Confirm that a populated destination is protected and that folder links stay local to each Mac.
+- Verify setup on two physical Macs and test both Intel and Apple silicon.
+- Before distributing a Mac application, verify Developer ID signing, notarization, Gatekeeper and a clean installation from the delivery package.
 
 ## Under Consideration
 

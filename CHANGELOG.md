@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 · 2026-12-28
 
-- Make the sort menu, publishing filters and form menus easier to use in WebKit. On narrow screens the sort and publishing menus are at least 40 pixels tall.
-- Wait for the web controls to be ready before showing the sign-in form or workspace. A slow first load can no longer drop the first click or submit the form without its handler.
-- Show one Retry action if a web save and its follow-up check both fail. An unchanged draft can retry safely. Editing the draft requires a successful check for newer changes.
-- Keep keyboard focus when removing web filters or changing pages. Screen readers can identify the result count and sort order, both Mac search fields and each date action.
-- Check client settings before building. Both clients reject port zero. The Mac Release app uses its display name as the filename. See [release readiness](docs/RELEASE.md) for a local archive rehearsal and checks on a signed export.
-
-- Apply migration 009 before updating. In web or Mac Settings, preview a version 1 JSON export and recover an empty account. Review counts before confirming. Recovery assigns new IDs, reconnects records, preserves prompt versions and lets you retry an interrupted confirmation safely. [Read the recovery guide](docs/RECOVERY.md).
+- **Before upgrading**, apply [migration 009](supabase/migrations/20261227000900_workspace_recovery.sql) and then update both clients.
+- In web or Mac Settings, preview a version 1 JSON export and [restore it into an empty account](docs/RECOVERY.md). Review the counts before confirming. Recovery assigns new IDs, reconnects records and preserves prompt history. You can safely retry a lost confirmation.
+- In web search, pressing Enter during a lookup keeps the dialog open if part of the search fails. You can see the error and choose a result yourself.
+- The web app waits for its controls to respond before showing sign-in or workspace actions. A slow first load no longer drops the first click or submits a form too early.
+- If a save and its follow-up check both fail, the web editor offers one Retry action. An unchanged draft can retry safely. After an edit, the app checks for newer work first.
+- Keyboard focus follows filter removal and paging. Screen readers can identify the result count, sort order, Mac search fields and date actions. Sort and queue menus in WebKit are at least 40 pixels tall on narrow screens.
+- Both clients reject port zero in connection settings. The Mac Release app uses its display name as the filename. See [release readiness](docs/RELEASE.md) for local packaging and signed distribution checks.
 
 ## 0.3.0 · 2026-12-27
 
